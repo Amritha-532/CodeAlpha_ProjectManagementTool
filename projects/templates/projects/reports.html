@@ -1,0 +1,132 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="tf-page-header">
+    <div>
+        <h2 class="tf-page-heading">Reports &amp; Exports</h2>
+        <p class="tf-page-subtitle">Download authorized CSV spreadsheets or branded TaskFlow PDF reports directly from live database records.</p>
+    </div>
+</div>
+
+<!-- Quick Snapshot -->
+<div class="tf-stats-grid mb-4" style="grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));">
+    <div class="tf-stat-card">
+        <div class="tf-stat-top">
+            <span class="tf-stat-label">Accessible Projects</span>
+            <span class="tf-stat-icon" style="background: var(--tf-indigo-soft); color: var(--tf-indigo);"><i class="bi bi-folder2"></i></span>
+        </div>
+        <div class="tf-stat-value">{{ summary.projects }}</div>
+    </div>
+    <div class="tf-stat-card">
+        <div class="tf-stat-top">
+            <span class="tf-stat-label">Total Tasks</span>
+            <span class="tf-stat-icon" style="background: var(--tf-info-soft); color: var(--tf-info);"><i class="bi bi-list-check"></i></span>
+        </div>
+        <div class="tf-stat-value">{{ summary.tasks }}</div>
+    </div>
+    <div class="tf-stat-card">
+        <div class="tf-stat-top">
+            <span class="tf-stat-label">Completed</span>
+            <span class="tf-stat-icon" style="background: var(--tf-success-soft); color: var(--tf-success);"><i class="bi bi-check-circle"></i></span>
+        </div>
+        <div class="tf-stat-value tf-text-success">{{ summary.completed }}</div>
+    </div>
+    <div class="tf-stat-card">
+        <div class="tf-stat-top">
+            <span class="tf-stat-label">Pending</span>
+            <span class="tf-stat-icon" style="background: var(--tf-warning-soft); color: var(--tf-warning);"><i class="bi bi-hourglass-split"></i></span>
+        </div>
+        <div class="tf-stat-value tf-text-warning">{{ summary.pending }}</div>
+    </div>
+    <div class="tf-stat-card">
+        <div class="tf-stat-top">
+            <span class="tf-stat-label">Overdue</span>
+            <span class="tf-stat-icon" style="background: var(--tf-danger-soft); color: var(--tf-danger);"><i class="bi bi-exclamation-triangle"></i></span>
+        </div>
+        <div class="tf-stat-value tf-text-danger">{{ summary.overdue }}</div>
+    </div>
+</div>
+
+<!-- Export Cards -->
+<div class="row g-3">
+    <div class="col-md-6 col-xl-4">
+        <div class="tf-card tf-card-body h-100 d-flex flex-column">
+            <div class="tf-template-icon mb-3"><i class="bi bi-folder2-open"></i></div>
+            <h3 class="fw-bold fs-6 mb-1">Project Summaries</h3>
+            <p class="tf-text-muted small mb-3 flex-grow-1">Overview of all accessible projects with owners, deadlines, task counts, progress %, and logged time.</p>
+            <div class="d-flex gap-2">
+                <a href="{% url 'projects:export_report' %}?type=projects&format=csv" class="btn btn-tf-outline flex-grow-1"><i class="bi bi-filetype-csv"></i>CSV</a>
+                <a href="{% url 'projects:export_report' %}?type=projects&format=pdf" class="btn btn-tf-primary flex-grow-1"><i class="bi bi-file-earmark-pdf"></i>PDF</a>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-6 col-xl-4">
+        <div class="tf-card tf-card-body h-100 d-flex flex-column">
+            <div class="tf-template-icon mb-3"><i class="bi bi-list-task"></i></div>
+            <h3 class="fw-bold fs-6 mb-1">Complete Task List</h3>
+            <p class="tf-text-muted small mb-3 flex-grow-1">Every accessible task with assignee, priority, status, due date, subtask progress, and time logged.</p>
+            <div class="d-flex gap-2">
+                <a href="{% url 'projects:export_report' %}?type=tasks&format=csv" class="btn btn-tf-outline flex-grow-1"><i class="bi bi-filetype-csv"></i>CSV</a>
+                <a href="{% url 'projects:export_report' %}?type=tasks&format=pdf" class="btn btn-tf-primary flex-grow-1"><i class="bi bi-file-earmark-pdf"></i>PDF</a>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-6 col-xl-4">
+        <div class="tf-card tf-card-body h-100 d-flex flex-column">
+            <div class="tf-template-icon mb-3" style="background: var(--tf-success-soft); color: var(--tf-success);"><i class="bi bi-check2-all"></i></div>
+            <h3 class="fw-bold fs-6 mb-1">Completed Tasks</h3>
+            <p class="tf-text-muted small mb-3 flex-grow-1">Export all finished deliverables across your workspace for reviews and progress submissions.</p>
+            <div class="d-flex gap-2">
+                <a href="{% url 'projects:export_report' %}?type=completed&format=csv" class="btn btn-tf-outline flex-grow-1"><i class="bi bi-filetype-csv"></i>CSV</a>
+                <a href="{% url 'projects:export_report' %}?type=completed&format=pdf" class="btn btn-tf-primary flex-grow-1"><i class="bi bi-file-earmark-pdf"></i>PDF</a>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-6 col-xl-4">
+        <div class="tf-card tf-card-body h-100 d-flex flex-column">
+            <div class="tf-template-icon mb-3" style="background: var(--tf-warning-soft); color: var(--tf-warning);"><i class="bi bi-hourglass-split"></i></div>
+            <h3 class="fw-bold fs-6 mb-1">Pending Tasks</h3>
+            <p class="tf-text-muted small mb-3 flex-grow-1">Outstanding To Do and In Progress tasks sorted by deadline to plan upcoming sprints.</p>
+            <div class="d-flex gap-2">
+                <a href="{% url 'projects:export_report' %}?type=pending&format=csv" class="btn btn-tf-outline flex-grow-1"><i class="bi bi-filetype-csv"></i>CSV</a>
+                <a href="{% url 'projects:export_report' %}?type=pending&format=pdf" class="btn btn-tf-primary flex-grow-1"><i class="bi bi-file-earmark-pdf"></i>PDF</a>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-6 col-xl-4">
+        <div class="tf-card tf-card-body h-100 d-flex flex-column">
+            <div class="tf-template-icon mb-3" style="background: var(--tf-info-soft); color: var(--tf-info);"><i class="bi bi-speedometer2"></i></div>
+            <h3 class="fw-bold fs-6 mb-1">Team Workload Summary</h3>
+            <p class="tf-text-muted small mb-3 flex-grow-1">Assigned, completed, pending, overdue counts, and completion rates per team member.</p>
+            <div class="d-flex gap-2">
+                <a href="{% url 'projects:export_report' %}?type=workload&format=csv" class="btn btn-tf-outline flex-grow-1"><i class="bi bi-filetype-csv"></i>CSV</a>
+                <a href="{% url 'projects:export_report' %}?type=workload&format=pdf" class="btn btn-tf-primary flex-grow-1"><i class="bi bi-file-earmark-pdf"></i>PDF</a>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-6 col-xl-4">
+        <div class="tf-card tf-card-body h-100 d-flex flex-column">
+            <div class="tf-template-icon mb-3"><i class="bi bi-sliders"></i></div>
+            <h3 class="fw-bold fs-6 mb-1">Project-Specific Export</h3>
+            <p class="tf-text-muted small mb-2">Generate a custom branded report for one specific project:</p>
+            <form method="get" action="{% url 'projects:export_report' %}" class="mt-auto">
+                <select name="project" class="form-select form-select-sm mb-2" required>
+                    <option value="">Choose a project...</option>
+                    {% for p in accessible_projects %}
+                        <option value="{{ p.pk }}">{{ p.name }}</option>
+                    {% endfor %}
+                </select>
+                <div class="d-flex gap-2">
+                    <button type="submit" name="format" value="csv" class="btn btn-tf-outline btn-sm flex-grow-1"><i class="bi bi-filetype-csv"></i>CSV</button>
+                    <button type="submit" name="format" value="pdf" class="btn btn-tf-primary btn-sm flex-grow-1"><i class="bi bi-file-earmark-pdf"></i>PDF</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

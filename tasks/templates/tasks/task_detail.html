@@ -1,0 +1,530 @@
+{% extends 'base.html' %}
+{% load taskflow_tags %}
+
+{% block content %}
+<div class="mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div class="small tf-text-muted">
+        <a href="{% url 'projects:project_detail' task.project.pk %}" class="tf-text-muted">{{ task.project.name }}</a>
+        <span class="mx-1">/</span>
+        <span>Task #{{ task.pk }}</span>
+    </div>
+    <div class="d-flex gap-2">
+        {% if can_edit %}
+            <a href="{% url 'tasks:task_edit' task.pk %}" class="btn btn-sm btn-tf-outline">
+                <i class="bi bi-pencil"></i>Edit Task
+            </a>
+        {% endif %}
+        {% if can_delete %}
+            <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#deleteTaskModal">
+                <i class="bi bi-trash"></i>Delete
+            </button>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Blocked Dependency Warning Banner -->
+{% if task.is_blocked %}
+    <div class="alert alert-warning border-0 shadow-sm d-flex align-items-start gap-2 mb-4" style="border-radius: 10px;">
+        <i class="bi bi-lock-fill mt-1"></i>
+        <div class="small">
+            <strong>This task is blocked</strong> by incomplete prerequisite task(s):
+            {% for dep in incomplete_dependencies %}
+                <a href="{% url 'tasks:task_detail' dep.pk %}" class="fw-semibold text-dark text-decoration-underline">{{ dep.title }}</a>{% if not forloop.last %}, {% endif %}
+            {% endfor %}
+        </div>
+    </div>
+{% endif %}
+
+<div class="row g-4">
+    <!-- Left Column: Info, Subtasks, Discussions, Attachments -->
+    <div class="col-lg-8">
+        <!-- Main Task Card -->
+        <div class="tf-card mb-4">
+            <div class="tf-card-body">
+                <div class="d-flex flex-wrap gap-2 mb-3">
+                    <span class="tf-badge tf-badge-{{ task.status }}">{{ task.get_status_display }}</span>
+                    <span class="tf-badge tf-badge-{{ task.priority }}">{{ task.get_priority_display }} Priority</span>
+                    {% if task.is_overdue %}
+                        <span class="tf-badge tf-badge-overdue">Overdue</span>
+                    {% endif %}
+                    {% if task.recurrence != 'none' %}
+                        <span class="tf-badge tf-badge-planned">
+                            <i class="bi bi-arrow-repeat"></i>Recurs {{ task.get_recurrence_display }}
+                        </span>
+                    {% endif %}
+                </div>
+                <h2 class="fw-bold fs-4 mb-3">{{ task.title }}</h2>
+                <div class="tf-text-muted" style="white-space: pre-wrap;">{{ task.description|default:"No description provided for this task." }}</div>
+            </div>
+        </div>
+
+        <!-- Subtasks & Checklist -->
+        <div class="tf-card mb-4">
+            <div class="tf-card-header">
+                <h3 class="tf-card-title"><i class="bi bi-check2-square me-2 tf-text-indigo"></i>Subtasks &amp; Checklist</h3>
+                <div class="d-flex align-items-center gap-2 small">
+                    <span class="tf-text-muted" id="tfSubtaskCount">{{ task.subtasks_completed }}/{{ task.subtasks_total }} completed</span>
+                    <span class="fw-bold" id="tfSubtaskPct">{{ task.subtask_progress }}%</span>
+                </div>
+            </div>
+            <div class="tf-card-body">
+                <div class="tf-progress mb-3">
+                    <div class="tf-progress-bar {% if task.subtask_progress == 100 and task.subtasks_total %}complete{% endif %}"
+                         id="tfSubtaskBar"
+                         style="width: {{ task.subtask_progress }}%;"></div>
+                </div>
+
+                {% for sub in subtasks %}
+                    <div class="tf-subtask-item {% if sub.is_completed %}completed{% endif %}">
+                        <input type="checkbox"
+                               class="form-check-input mt-0"
+                               data-subtask-toggle
+                               data-url="{% url 'tasks:subtask_toggle' sub.pk %}"
+                               {% if sub.is_completed %}checked{% endif %}
+                               aria-label="Toggle subtask {{ sub.title }}">
+                        <span class="tf-subtask-title small flex-grow-1 min-w-0">{{ sub.title }}</span>
+                        <button type="button" class="btn btn-sm border-0 p-1 tf-text-muted"
+                                data-toggle-target="editSubtask{{ sub.pk }}" title="Edit subtask">
+                            <i class="bi bi-pencil" style="font-size: 0.78rem;"></i>
+                        </button>
+                        <form method="post" action="{% url 'tasks:subtask_delete' sub.pk %}" class="m-0"
+                              onsubmit="return confirm('Delete this subtask?');">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-sm border-0 p-1 tf-text-danger" title="Delete subtask">
+                                <i class="bi bi-trash" style="font-size: 0.78rem;"></i>
+                            </button>
+                        </form>
+                    </div>
+                    <form method="post" action="{% url 'tasks:subtask_edit' sub.pk %}" id="editSubtask{{ sub.pk }}" class="d-none mb-2 ps-4">
+                        {% csrf_token %}
+                        <div class="input-group input-group-sm">
+                            <input type="text" name="title" value="{{ sub.title }}" class="form-control" required>
+                            <button type="submit" class="btn btn-tf-primary">Save</button>
+                        </div>
+                    </form>
+                {% empty %}
+                    <p class="tf-text-muted small mb-3">No subtasks yet. Break this task into smaller checklist steps below.</p>
+                {% endfor %}
+
+                <form method="post" action="{% url 'tasks:subtask_create' task.pk %}" class="mt-3">
+                    {% csrf_token %}
+                    <div class="input-group input-group-sm">
+                        {{ subtask_form.title }}
+                        <button type="submit" class="btn btn-tf-primary">
+                            <i class="bi bi-plus-lg"></i>Add
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Private File Attachments -->
+        <div class="tf-card mb-4">
+            <div class="tf-card-header">
+                <h3 class="tf-card-title"><i class="bi bi-paperclip me-2 tf-text-indigo"></i>Attachments ({{ attachments.count }})</h3>
+                <span class="tf-text-muted" style="font-size: 0.74rem;">PDF, DOCX, XLSX, PNG, JPG &middot; max 10 MB</span>
+            </div>
+            <div class="tf-card-body">
+                {% for att in attachments %}
+                    <div class="d-flex align-items-center justify-content-between gap-2 py-2 border-bottom">
+                        <div class="d-flex align-items-center gap-2 min-w-0">
+                            <span class="tf-stat-icon" style="width: 34px; height: 34px; font-size: 0.95rem; background: var(--tf-indigo-soft); color: var(--tf-indigo);">
+                                <i class="bi bi-file-earmark"></i>
+                            </span>
+                            <div class="min-w-0">
+                                <a href="{% url 'tasks:attachment_download' att.pk %}" class="fw-semibold small text-truncate d-block">
+                                    {{ att.original_filename }}
+                                </a>
+                                <div class="tf-text-muted" style="font-size: 0.72rem;">
+                                    {{ att.size_display }} &middot; Uploaded by {{ att.uploaded_by|user_display_name }} &middot; {{ att.uploaded_at|timesince }} ago
+                                </div>
+                            </div>
+                        </div>
+                        <div class="d-flex gap-1 flex-shrink-0">
+                            <a href="{% url 'tasks:attachment_download' att.pk %}" class="btn btn-sm btn-tf-outline py-1 px-2" title="Download">
+                                <i class="bi bi-download"></i>
+                            </a>
+                            {% if att.uploaded_by_id == request.user.id or can_manage_project %}
+                                <form method="post" action="{% url 'tasks:attachment_delete' att.pk %}" class="m-0"
+                                      onsubmit="return confirm('Delete attachment {{ att.original_filename|escapejs }}?');">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-sm btn-outline-danger py-1 px-2" title="Delete">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </form>
+                            {% endif %}
+                        </div>
+                    </div>
+                {% empty %}
+                    <p class="tf-text-muted small mb-3">No files attached yet. Attachments are private to members of this project.</p>
+                {% endfor %}
+
+                <form method="post" action="{% url 'tasks:attachment_upload' task.pk %}" enctype="multipart/form-data" class="mt-3">
+                    {% csrf_token %}
+                    <div class="d-flex flex-wrap gap-2">
+                        <div class="flex-grow-1">{{ attachment_form.file }}</div>
+                        <button type="submit" class="btn btn-tf-primary btn-sm">
+                            <i class="bi bi-upload"></i>Upload
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Threaded Discussions & @Mentions -->
+        <div class="tf-card">
+            <div class="tf-card-header">
+                <h3 class="tf-card-title"><i class="bi bi-chat-left-text me-2 tf-text-indigo"></i>Discussion ({{ comment_count }})</h3>
+                <span class="tf-text-muted" style="font-size: 0.72rem;">
+                    Mention: {% for uname in team_usernames %}<code>@{{ uname }}</code>{% if not forloop.last %} {% endif %}{% endfor %}
+                </span>
+            </div>
+            <div class="tf-card-body">
+                {% for comment in comments %}
+                    <div class="pb-3 mb-3 border-bottom">
+                        <div class="d-flex gap-3">
+                            <span class="tf-avatar tf-avatar-sm" style="background-color: {{ comment.user|user_avatar_color }};">
+                                {{ comment.user|user_initials }}
+                            </span>
+                            <div class="flex-grow-1 min-w-0">
+                                <div class="d-flex justify-content-between align-items-center mb-1 gap-2">
+                                    <div class="small">
+                                        <span class="fw-semibold">{{ comment.user|user_display_name }}</span>
+                                        <span class="tf-text-muted ms-1">@{{ comment.user.username }}</span>
+                                        <span class="tf-text-muted ms-2" style="font-size: 0.72rem;">
+                                            {{ comment.created_at|timesince }} ago{% if comment.is_edited %} &middot; edited{% endif %}
+                                        </span>
+                                    </div>
+                                    <div class="d-flex gap-2 align-items-center">
+                                        <button type="button" class="btn btn-sm border-0 p-0 tf-text-muted"
+                                                data-toggle-target="replyForm{{ comment.pk }}" title="Reply">
+                                            <i class="bi bi-reply"></i>
+                                        </button>
+                                        {% if comment.user_id == request.user.id %}
+                                            <button type="button" class="btn btn-sm border-0 p-0 tf-text-muted"
+                                                    data-toggle-target="editComment{{ comment.pk }}" title="Edit comment">
+                                                <i class="bi bi-pencil" style="font-size: 0.75rem;"></i>
+                                            </button>
+                                        {% endif %}
+                                        {% if comment.user_id == request.user.id or can_manage_project %}
+                                            <form method="post" action="{% url 'tasks:comment_delete' comment.pk %}" class="m-0"
+                                                  onsubmit="return confirm('Delete this comment?');">
+                                                {% csrf_token %}
+                                                <button type="submit" class="btn btn-sm border-0 tf-text-danger p-0" title="Delete comment">
+                                                    <i class="bi bi-trash" style="font-size: 0.75rem;"></i>
+                                                </button>
+                                            </form>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                                <div class="small" style="white-space: pre-wrap;">{{ comment.content }}</div>
+
+                                <!-- Inline Edit Form -->
+                                {% if comment.user_id == request.user.id %}
+                                    <form method="post" action="{% url 'tasks:comment_edit' comment.pk %}" id="editComment{{ comment.pk }}" class="d-none mt-2">
+                                        {% csrf_token %}
+                                        <textarea name="content" rows="2" class="form-control form-control-sm mb-1" required>{{ comment.content }}</textarea>
+                                        <button type="submit" class="btn btn-tf-primary btn-sm">Save Edit</button>
+                                    </form>
+                                {% endif %}
+
+                                <!-- Inline Reply Form -->
+                                <form method="post" id="replyForm{{ comment.pk }}" class="d-none mt-2">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="parent_id" value="{{ comment.pk }}">
+                                    <textarea name="content" rows="2" class="form-control form-control-sm mb-1" placeholder="Reply to @{{ comment.user.username }}..." required></textarea>
+                                    <button type="submit" class="btn btn-tf-primary btn-sm">Post Reply</button>
+                                </form>
+
+                                <!-- Replies -->
+                                {% if comment.replies.all %}
+                                    <div class="tf-comment-replies">
+                                        {% for reply in comment.replies.all %}
+                                            <div class="d-flex gap-2 mb-2">
+                                                <span class="tf-avatar" style="width: 24px; height: 24px; font-size: 0.62rem; background-color: {{ reply.user|user_avatar_color }};">
+                                                    {{ reply.user|user_initials }}
+                                                </span>
+                                                <div class="flex-grow-1 min-w-0">
+                                                    <div class="d-flex justify-content-between align-items-center">
+                                                        <span class="small">
+                                                            <strong class="small">{{ reply.user|user_display_name }}</strong>
+                                                            <span class="tf-text-muted ms-1" style="font-size: 0.7rem;">{{ reply.created_at|timesince }} ago{% if reply.is_edited %} &middot; edited{% endif %}</span>
+                                                        </span>
+                                                        {% if reply.user_id == request.user.id or can_manage_project %}
+                                                            <form method="post" action="{% url 'tasks:comment_delete' reply.pk %}" class="m-0">
+                                                                {% csrf_token %}
+                                                                <button type="submit" class="btn btn-sm border-0 p-0 tf-text-danger" title="Delete reply">
+                                                                    <i class="bi bi-x-lg" style="font-size: 0.68rem;"></i>
+                                                                </button>
+                                                            </form>
+                                                        {% endif %}
+                                                    </div>
+                                                    <div class="small" style="white-space: pre-wrap;">{{ reply.content }}</div>
+                                                </div>
+                                            </div>
+                                        {% endfor %}
+                                    </div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                {% empty %}
+                    <p class="tf-text-muted small text-center py-2 mb-3">No comments yet. Start the discussion below!</p>
+                {% endfor %}
+
+                <form method="post">
+                    {% csrf_token %}
+                    {{ comment_form.content }}
+                    {% for error in comment_form.content.errors %}
+                        <div class="text-danger small mt-1">{{ error }}</div>
+                    {% endfor %}
+                    <div class="mt-2 d-flex justify-content-end">
+                        <button type="submit" class="btn btn-tf-primary btn-sm">
+                            <i class="bi bi-send"></i>Post Comment
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Column: Metadata, Time Tracking, Dependencies, Activity -->
+    <div class="col-lg-4">
+        <!-- Task Details -->
+        <div class="tf-card mb-4">
+            <div class="tf-card-header">
+                <h3 class="tf-card-title">Task Details</h3>
+            </div>
+            <div class="tf-card-body">
+                <form method="post" action="{% url 'tasks:task_update_status' task.pk %}" class="mb-3">
+                    {% csrf_token %}
+                    <label class="form-label small tf-text-muted mb-1">Change Status</label>
+                    <div class="input-group input-group-sm">
+                        <select name="status" class="form-select">
+                            {% for val, label in status_choices %}
+                                <option value="{{ val }}" {% if task.status == val %}selected{% endif %}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="btn btn-tf-primary">Update</button>
+                    </div>
+                </form>
+
+                <div class="border-top pt-3 small">
+                    <div class="d-flex justify-content-between mb-2">
+                        <span class="tf-text-muted">Project</span>
+                        <a href="{% url 'projects:project_detail' task.project.pk %}" class="fw-semibold">{{ task.project.name }}</a>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="tf-text-muted">Assigned To</span>
+                        {% if task.assigned_to %}
+                            <span class="d-inline-flex align-items-center gap-1 fw-medium">
+                                <span class="tf-avatar" style="width: 22px; height: 22px; font-size: 0.6rem; background-color: {{ task.assigned_to|user_avatar_color }};">
+                                    {{ task.assigned_to|user_initials }}
+                                </span>
+                                {{ task.assigned_to|user_display_name }}
+                            </span>
+                        {% else %}
+                            <span class="tf-text-muted">Unassigned</span>
+                        {% endif %}
+                    </div>
+                    <div class="d-flex justify-content-between mb-2">
+                        <span class="tf-text-muted">Start Date</span>
+                        <span>{{ task.effective_start_date|date:"M d, Y" }}</span>
+                    </div>
+                    <div class="d-flex justify-content-between mb-2">
+                        <span class="tf-text-muted">Due Date</span>
+                        <span class="fw-semibold {% if task.is_overdue %}tf-text-danger{% endif %}">{{ task.due_date|date:"M d, Y" }}</span>
+                    </div>
+                    <div class="d-flex justify-content-between mb-2">
+                        <span class="tf-text-muted">Recurrence</span>
+                        <span>{{ task.get_recurrence_display }}{% if task.next_recurrence_date %} (next {{ task.next_recurrence_date|date:"M d" }}){% endif %}</span>
+                    </div>
+                    <div class="d-flex justify-content-between">
+                        <span class="tf-text-muted">Total Time Logged</span>
+                        <span class="fw-bold tf-text-indigo">{{ task.total_time_display }}</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Time Tracking Card -->
+        <div class="tf-card mb-4">
+            <div class="tf-card-header">
+                <h3 class="tf-card-title"><i class="bi bi-stopwatch me-2 tf-text-indigo"></i>Time Tracking</h3>
+            </div>
+            <div class="tf-card-body">
+                {% if active_timer_on_task %}
+                    <div class="text-center p-3 rounded mb-3" style="background: var(--tf-indigo-soft);">
+                        <div class="fw-bold fs-4 tf-text-indigo"
+                             data-live-timer
+                             data-elapsed="{{ active_timer_on_task.effective_duration_seconds }}"
+                             data-paused="{{ active_timer_on_task.is_paused|yesno:'true,false' }}">00:00</div>
+                        <div class="small tf-text-muted">{% if active_timer_on_task.is_paused %}Paused{% else %}Running…{% endif %}</div>
+                    </div>
+                    <div class="d-flex gap-2 mb-3">
+                        {% if active_timer_on_task.is_paused %}
+                            <form method="post" action="{% url 'tasks:timer_action' task.pk %}" class="flex-grow-1">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="start">
+                                <button type="submit" class="btn btn-tf-primary btn-sm w-100"><i class="bi bi-play-fill"></i>Resume</button>
+                            </form>
+                        {% else %}
+                            <form method="post" action="{% url 'tasks:timer_action' task.pk %}" class="flex-grow-1">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="pause">
+                                <button type="submit" class="btn btn-tf-outline btn-sm w-100"><i class="bi bi-pause-fill"></i>Pause</button>
+                            </form>
+                        {% endif %}
+                        <form method="post" action="{% url 'tasks:timer_action' task.pk %}" class="flex-grow-1">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="stop">
+                            <button type="submit" class="btn btn-danger btn-sm w-100"><i class="bi bi-stop-fill"></i>Stop &amp; Save</button>
+                        </form>
+                    </div>
+                {% else %}
+                    {% if other_active_timer %}
+                        <div class="alert alert-info border-0 py-2 small mb-2">
+                            Active timer running on <a href="{% url 'tasks:task_detail' other_active_timer.task.pk %}" class="fw-semibold">{{ other_active_timer.task.title }}</a>.
+                        </div>
+                    {% endif %}
+                    <form method="post" action="{% url 'tasks:timer_action' task.pk %}" class="mb-3">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="start">
+                        <button type="submit" class="btn btn-tf-primary btn-sm w-100" {% if other_active_timer %}disabled{% endif %}>
+                            <i class="bi bi-play-fill"></i>Start Timer
+                        </button>
+                    </form>
+                {% endif %}
+
+                <!-- Manual Time Entry -->
+                <form method="post" action="{% url 'tasks:time_entry_manual' task.pk %}" class="border-top pt-3 mb-3">
+                    {% csrf_token %}
+                    <label class="form-label small tf-text-muted">Log Time Manually</label>
+                    <div class="row g-2 mb-2">
+                        <div class="col-6">{{ manual_time_form.hours }}</div>
+                        <div class="col-6">{{ manual_time_form.minutes }}</div>
+                    </div>
+                    <div class="mb-2">{{ manual_time_form.description }}</div>
+                    <button type="submit" class="btn btn-tf-outline btn-sm w-100">Add Time Entry</button>
+                </form>
+
+                <!-- Logged Entries -->
+                {% for entry in time_entries %}
+                    <div class="d-flex justify-content-between align-items-center py-1 border-top small">
+                        <div class="min-w-0">
+                            <div class="fw-medium text-truncate">{{ entry.description|default:"Work session" }}</div>
+                            <div class="tf-text-muted" style="font-size: 0.7rem;">{{ entry.user|user_display_name }} &middot; {{ entry.duration_display }}</div>
+                        </div>
+                        {% if not entry.is_running and entry.user_id == request.user.id or can_manage_project and not entry.is_running %}
+                            <form method="post" action="{% url 'tasks:time_entry_delete' entry.pk %}" class="m-0">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-sm border-0 p-0 tf-text-danger" title="Remove entry">
+                                    <i class="bi bi-x-lg" style="font-size: 0.7rem;"></i>
+                                </button>
+                            </form>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- Dependencies Card -->
+        <div class="tf-card mb-4">
+            <div class="tf-card-header">
+                <h3 class="tf-card-title"><i class="bi bi-diagram-2 me-2 tf-text-indigo"></i>Dependencies</h3>
+            </div>
+            <div class="tf-card-body">
+                <div class="small fw-semibold mb-2">Prerequisite Tasks ({{ dependencies.count }})</div>
+                {% for dep in dependencies %}
+                    <div class="d-flex justify-content-between align-items-center py-1 mb-1 small">
+                        <a href="{% url 'tasks:task_detail' dep.pk %}" class="text-truncate {% if dep.status == 'completed' %}text-decoration-line-through tf-text-muted{% else %}fw-medium{% endif %}">
+                            {% if dep.status == 'completed' %}<i class="bi bi-check-circle-fill tf-text-success me-1"></i>{% else %}<i class="bi bi-clock tf-text-warning me-1"></i>{% endif %}
+                            {{ dep.title }}
+                        </a>
+                        {% if can_edit %}
+                            <form method="post" action="{% url 'tasks:dependency_remove' task.pk dep.pk %}" class="m-0">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-sm border-0 p-0 tf-text-muted" title="Remove prerequisite">
+                                    <i class="bi bi-x-lg" style="font-size: 0.7rem;"></i>
+                                </button>
+                            </form>
+                        {% endif %}
+                    </div>
+                {% empty %}
+                    <p class="tf-text-muted small mb-2">No prerequisite tasks linked.</p>
+                {% endfor %}
+
+                {% if can_edit and available_dependencies.exists %}
+                    <form method="post" action="{% url 'tasks:dependency_add' task.pk %}" class="mt-2 pt-2 border-top">
+                        {% csrf_token %}
+                        <div class="input-group input-group-sm">
+                            <select name="prerequisite_id" class="form-select" required>
+                                <option value="">Add prerequisite...</option>
+                                {% for cand in available_dependencies %}
+                                    <option value="{{ cand.pk }}">{{ cand.title }}</option>
+                                {% endfor %}
+                            </select>
+                            <button type="submit" class="btn btn-tf-outline">Add</button>
+                        </div>
+                    </form>
+                {% endif %}
+
+                {% if dependent_tasks %}
+                    <div class="small fw-semibold mt-3 pt-2 border-top mb-1">Blocking These Tasks:</div>
+                    {% for child in dependent_tasks %}
+                        <a href="{% url 'tasks:task_detail' child.pk %}" class="d-block small tf-text-muted">
+                            <i class="bi bi-arrow-return-right me-1"></i>{{ child.title }}
+                        </a>
+                    {% endfor %}
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Activity -->
+        <div class="tf-card">
+            <div class="tf-card-header">
+                <h3 class="tf-card-title">Activity</h3>
+            </div>
+            <div class="tf-card-body py-2">
+                {% for act in activities %}
+                    <div class="tf-activity-item">
+                        <span class="tf-activity-dot" style="width: 24px; height: 24px; font-size: 0.7rem;"><i class="bi bi-dot"></i></span>
+                        <div>
+                            <div class="small">{{ act.description }}</div>
+                            <div class="tf-text-muted" style="font-size: 0.7rem;">{{ act.created_at|timesince }} ago</div>
+                        </div>
+                    </div>
+                {% empty %}
+                    <p class="tf-text-muted small text-center py-2 mb-0">No activity yet.</p>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Delete Confirmation Modal -->
+{% if can_delete %}
+<div class="modal fade" id="deleteTaskModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow" style="border-radius: 12px;">
+            <div class="modal-header border-0">
+                <h5 class="modal-title fw-bold">Delete Task?</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body pt-0">
+                <p class="tf-text-muted mb-0">
+                    Are you sure you want to permanently delete <strong>{{ task.title }}</strong>?
+                </p>
+            </div>
+            <div class="modal-footer border-0">
+                <button type="button" class="btn btn-tf-outline" data-bs-dismiss="modal">Cancel</button>
+                <form method="post" action="{% url 'tasks:task_delete' task.pk %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-danger">Delete Task</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

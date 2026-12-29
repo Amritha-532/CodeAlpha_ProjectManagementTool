@@ -1,0 +1,56 @@
+{% extends 'auth_base.html' %}
+{% block title %}Sign In | TaskFlow{% endblock %}
+
+{% block content %}
+<h1 class="fw-bold mb-1" style="font-size: 1.75rem;">Welcome Back</h1>
+<p class="text-muted mb-4">Sign in to manage your projects, tasks, and team progress.</p>
+
+<form method="post" novalidate>
+    {% csrf_token %}
+    {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+
+    {% if form.non_field_errors %}
+        <div class="alert alert-danger border-0 py-2 small" style="border-radius: 8px;">
+            {% for error in form.non_field_errors %}{{ error }}{% endfor %}
+        </div>
+    {% endif %}
+
+    <div class="mb-3">
+        <label for="{{ form.identifier.id_for_label }}" class="form-label">Email or Username</label>
+        {{ form.identifier }}
+        {% for error in form.identifier.errors %}
+            <div class="text-danger small mt-1">{{ error }}</div>
+        {% endfor %}
+    </div>
+
+    <div class="mb-3">
+        <div class="d-flex justify-content-between align-items-center mb-1">
+            <label for="{{ form.password.id_for_label }}" class="form-label mb-0">Password</label>
+            <a href="{% url 'accounts:password_reset' %}" class="small fw-medium">Forgot password?</a>
+        </div>
+        <div class="input-group">
+            {{ form.password }}
+            <button class="btn btn-tf-outline" type="button" data-toggle-password="loginPassword" aria-label="Show password">
+                <i class="bi bi-eye"></i>
+            </button>
+        </div>
+        {% for error in form.password.errors %}
+            <div class="text-danger small mt-1">{{ error }}</div>
+        {% endfor %}
+    </div>
+
+    <div class="form-check mb-4">
+        {{ form.remember_me }}
+        <label class="form-check-label small text-muted" for="{{ form.remember_me.id_for_label }}">
+            Keep me signed in for 14 days
+        </label>
+    </div>
+
+    <button type="submit" class="btn btn-tf-primary btn-lg w-100 mb-3">Sign In</button>
+</form>
+
+<p class="text-center text-muted small mb-0">
+    Don't have an account?
+    <a href="{% url 'accounts:register' %}" class="fw-semibold">Create Account</a>
+</p>
+{% endblock %}

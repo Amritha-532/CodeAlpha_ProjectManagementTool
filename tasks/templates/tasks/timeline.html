@@ -1,0 +1,93 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="tf-page-header">
+    <div>
+        <h2 class="tf-page-heading">Timeline / Gantt Chart</h2>
+        <p class="tf-page-subtitle">{{ window_start|date:"M d" }} – {{ window_end|date:"M d, Y" }} &middot; Real task schedules &amp; dependencies.</p>
+    </div>
+    <div class="tf-page-actions">
+        <form method="get" class="d-flex gap-2 align-items-center">
+            <input type="hidden" name="start" value="{{ window_start|date:'Y-m-d' }}">
+            <select name="project" class="form-select" style="width: auto; min-width: 190px;" onchange="this.form.submit()">
+                <option value="">All Accessible Projects</option>
+                {% for proj in accessible_projects %}
+                    <option value="{{ proj.pk }}" {% if selected_project and selected_project.pk == proj.pk %}selected{% endif %}>{{ proj.name }}</option>
+                {% endfor %}
+            </select>
+        </form>
+        <a href="?start={{ prev_start }}{% if selected_project %}&project={{ selected_project.pk }}{% endif %}" class="btn btn-tf-outline" title="Previous 2 weeks">
+            <i class="bi bi-chevron-left"></i>
+        </a>
+        <a href="{% url 'tasks:timeline' %}{% if selected_project %}?project={{ selected_project.pk }}{% endif %}" class="btn btn-tf-outline">Today</a>
+        <a href="?start={{ next_start }}{% if selected_project %}&project={{ selected_project.pk }}{% endif %}" class="btn btn-tf-outline" title="Next 2 weeks">
+            <i class="bi bi-chevron-right"></i>
+        </a>
+        <a href="{% url 'tasks:task_create' %}{% if selected_project %}?project={{ selected_project.pk }}{% endif %}" class="btn btn-tf-primary">
+            <i class="bi bi-plus-lg"></i>Add Task
+        </a>
+    </div>
+</div>
+
+<!-- Legend -->
+<div class="d-flex flex-wrap gap-3 small tf-text-muted mb-3">
+    <span class="d-inline-flex align-items-center gap-1"><span class="tf-col-dot" style="background: #64748B;"></span>To Do</span>
+    <span class="d-inline-flex align-items-center gap-1"><span class="tf-col-dot" style="background: #6366F1;"></span>In Progress</span>
+    <span class="d-inline-flex align-items-center gap-1"><span class="tf-col-dot" style="background: #16A34A;"></span>Completed</span>
+    <span class="d-inline-flex align-items-center gap-1"><span class="tf-col-dot" style="border: 2px solid #EF4444; background: transparent;"></span>Blocked by Dependency</span>
+</div>
+
+<div class="tf-card tf-gantt-wrap">
+    <div class="tf-gantt-table">
+        <!-- Header row -->
+        <div class="tf-gantt-header">
+            <div class="tf-gantt-task-col fw-semibold small tf-text-muted d-flex align-items-center">TASK / PROJECT</div>
+            <div class="tf-gantt-days">
+                {% for d in days_list %}
+                    <div class="tf-gantt-day-cell {% if d == today %}today{% endif %}" title="{{ d|date:'l, M d, Y' }}">
+                        <div>{{ d|date:"D"|slice:":1" }}</div>
+                        <div class="fw-semibold">{{ d.day }}</div>
+                    </div>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- Task Bars -->
+        {% for item in bars %}
+            <div class="tf-gantt-row">
+                <div class="tf-gantt-task-col">
+                    <a href="{% url 'tasks:task_detail' item.task.pk %}" class="fw-semibold small text-dark d-block text-truncate">
+                        {% if item.is_blocked %}<i class="bi bi-lock-fill tf-text-danger me-1" title="Blocked"></i>{% endif %}
+                        {{ item.task.title }}
+                    </a>
+                    <div class="tf-text-muted text-truncate" style="font-size: 0.72rem;">
+                        {{ item.task.project.name }} &middot; {{ item.start_date|date:"M d" }}–{{ item.due_date|date:"M d" }}
+                        {% if item.dep_titles %}
+                            <span class="ms-1" title="Depends on: {{ item.dep_titles|join:', ' }}">
+                                <i class="bi bi-diagram-2"></i>{{ item.dep_titles|length }}
+                            </span>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="tf-gantt-track">
+                    {% if today_pct is not None %}
+                        <div class="tf-gantt-today-line" style="left: {{ today_pct }}%;"></div>
+                    {% endif %}
+                    <a href="{% url 'tasks:task_detail' item.task.pk %}"
+                       class="tf-gantt-bar status-{{ item.task.status }} {% if item.is_blocked %}is-blocked{% endif %}"
+                       style="left: {{ item.left_pct }}%; width: {{ item.width_pct }}%;"
+                       title="{{ item.task.title }} ({{ item.task.get_status_display }} — {{ item.progress }}%){% if item.dep_titles %} | Depends on: {{ item.dep_titles|join:', ' }}{% endif %}">
+                        {{ item.task.title }} ({{ item.progress }}%)
+                    </a>
+                </div>
+            </div>
+        {% empty %}
+            <div class="tf-empty-state">
+                <div class="tf-empty-icon"><i class="bi bi-bar-chart-steps"></i></div>
+                <h5 class="fw-bold mb-1">No tasks scheduled in this window</h5>
+                <p class="tf-text-muted small mb-0">Navigate to another date range or add a task with start and due dates.</p>
+            </div>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

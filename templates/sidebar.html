@@ -1,0 +1,86 @@
+<aside class="tf-sidebar" id="tfSidebar" aria-label="Primary navigation">
+    <a href="{% url 'projects:dashboard' %}" class="tf-brand">
+        <span class="tf-brand-icon"><i class="bi bi-kanban"></i></span>
+        <span>TaskFlow</span>
+    </a>
+
+    <nav class="tf-nav">
+        <div class="tf-nav-label">Workspace</div>
+        <a href="{% url 'projects:dashboard' %}"
+           class="tf-nav-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">
+            <i class="bi bi-grid-1x2"></i>
+            <span>Dashboard</span>
+        </a>
+        <a href="{% url 'projects:project_list' %}"
+           class="tf-nav-link {% if request.resolver_match.url_name in 'project_list,project_create,project_detail,project_edit,project_templates,project_use_template' %}active{% endif %}">
+            <i class="bi bi-folder2-open"></i>
+            <span>Projects</span>
+        </a>
+        <a href="{% url 'tasks:my_tasks' %}"
+           class="tf-nav-link {% if request.resolver_match.url_name == 'my_tasks' %}active{% endif %}">
+            <i class="bi bi-check2-square"></i>
+            <span>My Tasks</span>
+        </a>
+        <a href="{% url 'tasks:task_board' %}"
+           class="tf-nav-link {% if request.resolver_match.url_name == 'task_board' %}active{% endif %}">
+            <i class="bi bi-layout-three-columns"></i>
+            <span>Kanban Board</span>
+        </a>
+        <a href="{% url 'tasks:task_list' %}"
+           class="tf-nav-link {% if request.resolver_match.url_name == 'task_list' %}active{% endif %}">
+            <i class="bi bi-list-task"></i>
+            <span>All Tasks</span>
+        </a>
+        <a href="{% url 'tasks:calendar' %}"
+           class="tf-nav-link {% if request.resolver_match.url_name == 'calendar' %}active{% endif %}">
+            <i class="bi bi-calendar3"></i>
+            <span>Calendar</span>
+        </a>
+        <a href="{% url 'tasks:timeline' %}"
+           class="tf-nav-link {% if request.resolver_match.url_name == 'timeline' %}active{% endif %}">
+            <i class="bi bi-bar-chart-steps"></i>
+            <span>Timeline</span>
+        </a>
+
+        <div class="tf-nav-label mt-3">Analytics &amp; Team</div>
+        <a href="{% url 'projects:workload' %}"
+           class="tf-nav-link {% if request.resolver_match.url_name == 'workload' %}active{% endif %}">
+            <i class="bi bi-speedometer2"></i>
+            <span>Workload</span>
+        </a>
+        <a href="{% url 'projects:reports' %}"
+           class="tf-nav-link {% if request.resolver_match.url_name == 'reports' %}active{% endif %}">
+            <i class="bi bi-file-earmark-bar-graph"></i>
+            <span>Reports</span>
+        </a>
+        <a href="{% url 'accounts:team' %}"
+           class="tf-nav-link {% if request.resolver_match.url_name == 'team' %}active{% endif %}">
+            <i class="bi bi-people"></i>
+            <span>Team</span>
+        </a>
+        <a href="{% url 'projects:notifications' %}"
+           class="tf-nav-link {% if request.resolver_match.url_name == 'notifications' %}active{% endif %}">
+            <i class="bi bi-bell"></i>
+            <span>Notifications</span>
+            {% if unread_notification_count %}
+                <span class="badge rounded-pill bg-danger ms-auto">{{ unread_notification_count }}</span>
+            {% endif %}
+        </a>
+    </nav>
+
+    <div class="tf-sidebar-footer">
+        <div class="tf-nav-label pt-1">Account</div>
+        <a href="{% url 'accounts:settings' %}"
+           class="tf-nav-link {% if request.resolver_match.url_name == 'settings' or request.resolver_match.url_name == 'profile' %}active{% endif %}">
+            <i class="bi bi-gear"></i>
+            <span>Settings</span>
+        </a>
+        <form method="post" action="{% url 'accounts:logout' %}" class="m-0">
+            {% csrf_token %}
+            <button type="submit" class="tf-nav-link">
+                <i class="bi bi-box-arrow-right"></i>
+                <span>Logout</span>
+            </button>
+        </form>
+    </div>
+</aside>

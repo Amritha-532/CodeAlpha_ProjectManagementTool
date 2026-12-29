@@ -1,0 +1,68 @@
+{% extends 'base.html' %}
+{% load taskflow_tags %}
+
+{% block content %}
+<div class="tf-page-header">
+    <div>
+        <h2 class="tf-page-heading">Team Members</h2>
+        <p class="tf-page-subtitle">Collaborators participating in projects you have access to.</p>
+    </div>
+    <form method="get" class="tf-page-actions">
+        <div class="position-relative">
+            <i class="bi bi-search position-absolute top-50 start-0 translate-middle-y ms-3 text-muted"></i>
+            <input type="search" name="q" value="{{ search_query }}" class="form-control ps-5" placeholder="Search team members...">
+        </div>
+        <button type="submit" class="btn btn-tf-outline">Search</button>
+        {% if search_query %}
+            <a href="{% url 'accounts:team' %}" class="btn btn-tf-outline">Reset</a>
+        {% endif %}
+    </form>
+</div>
+
+<div class="row g-3">
+    {% for member in members %}
+        <div class="col-sm-6 col-xl-4">
+            <div class="tf-card tf-card-hover tf-card-body d-flex flex-column h-100">
+                <div class="d-flex align-items-center gap-3 mb-3">
+                    <span class="tf-avatar" style="width: 48px; height: 48px; font-size: 1rem; background-color: {{ member|user_avatar_color }};">
+                        {{ member|user_initials }}
+                    </span>
+                    <div class="min-w-0">
+                        <div class="fw-bold text-truncate">
+                            {{ member|user_display_name }}
+                            {% if member.id == request.user.id %}
+                                <span class="badge bg-light text-secondary border ms-1" style="font-size: 0.65rem;">You</span>
+                            {% endif %}
+                        </div>
+                        <div class="text-muted small text-truncate">@{{ member.username }}</div>
+                        <div class="text-muted" style="font-size: 0.78rem;">{{ member.profile.job_title|default:"Team Member" }}</div>
+                    </div>
+                </div>
+
+                <div class="small text-muted mb-3 text-truncate">
+                    <i class="bi bi-envelope me-1"></i>{{ member.email|default:"No email listed" }}
+                </div>
+
+                <div class="row g-2 text-center border-top pt-3 mt-auto">
+                    <div class="col-6 border-end">
+                        <div class="fw-bold fs-5">{{ member.assigned_count }}</div>
+                        <div class="text-muted" style="font-size: 0.72rem;">Assigned Tasks</div>
+                    </div>
+                    <div class="col-6">
+                        <div class="fw-bold fs-5 text-success">{{ member.completed_count }}</div>
+                        <div class="text-muted" style="font-size: 0.72rem;">Completed</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    {% empty %}
+        <div class="col-12">
+            <div class="tf-card tf-empty-state">
+                <div class="tf-empty-icon"><i class="bi bi-people"></i></div>
+                <h5 class="fw-bold">No team members found</h5>
+                <p class="text-muted small mb-0">Try another search or invite collaborators when creating a project.</p>
+            </div>
+        </div>
+    {% endfor %}
+</div>
+{% endblock %}

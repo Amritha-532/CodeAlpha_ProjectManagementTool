@@ -1,0 +1,110 @@
+{% load taskflow_tags %}
+<div class="tf-task-card"
+     draggable="true"
+     data-task-id="{{ task.pk }}"
+     data-status="{{ task.status }}"
+     data-status-url="{% url 'tasks:task_update_status' task.pk %}">
+    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+        <div class="d-flex flex-wrap gap-1">
+            <span class="tf-badge tf-badge-{{ task.priority }}">
+                <i class="bi bi-flag-fill" style="font-size: 0.65rem;"></i>
+                {{ task.get_priority_display }}
+            </span>
+            {% if task.is_blocked %}
+                <span class="tf-badge tf-badge-overdue" title="Waiting on prerequisite task(s)">
+                    <i class="bi bi-lock-fill" style="font-size: 0.62rem;"></i>Blocked
+                </span>
+            {% endif %}
+            {% if task.recurrence != 'none' %}
+                <span class="tf-badge tf-badge-planned" title="Recurring: {{ task.get_recurrence_display }}">
+                    <i class="bi bi-arrow-repeat"></i>{{ task.get_recurrence_display }}
+                </span>
+            {% endif %}
+        </div>
+        <div class="dropdown">
+            <button class="btn btn-sm border-0 p-0 tf-text-muted" type="button" data-bs-toggle="dropdown" aria-label="Task actions">
+                <i class="bi bi-three-dots-vertical"></i>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0">
+                <li>
+                    <a class="dropdown-item small" href="{% url 'tasks:task_detail' task.pk %}">
+                        <i class="bi bi-eye me-2"></i>View Details
+                    </a>
+                </li>
+                <li>
+                    <a class="dropdown-item small" href="{% url 'tasks:task_edit' task.pk %}">
+                        <i class="bi bi-pencil me-2"></i>Edit Task
+                    </a>
+                </li>
+                {% if task.project.owner_id == request.user.id or task.created_by_id == request.user.id %}
+                    <li><hr class="dropdown-divider"></li>
+                    <li>
+                        <form method="post" action="{% url 'tasks:task_delete' task.pk %}" onsubmit="return confirm('Delete task &quot;{{ task.title|escapejs }}&quot;?');">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                            <button type="submit" class="dropdown-item small text-danger">
+                                <i class="bi bi-trash me-2"></i>Delete
+                            </button>
+                        </form>
+                    </li>
+                {% endif %}
+            </ul>
+        </div>
+    </div>
+
+    <a href="{% url 'tasks:task_detail' task.pk %}" class="tf-task-card-title">{{ task.title }}</a>
+    {% if task.description %}
+        <p class="tf-text-muted small mb-2">{{ task.description|truncatewords:14 }}</p>
+    {% endif %}
+
+    {% if task.subtasks_total %}
+        <div class="d-flex align-items-center gap-2 mb-2">
+            <div class="tf-progress flex-grow-1" style="height: 5px;">
+                <div class="tf-progress-bar {% if task.subtask_progress == 100 %}complete{% endif %}"
+                     style="width: {{ task.subtask_progress }}%;"></div>
+            </div>
+            <span class="tf-text-muted" style="font-size: 0.7rem;">
+                <i class="bi bi-check2-square"></i> {{ task.subtasks_completed }}/{{ task.subtasks_total }}
+            </span>
+        </div>
+    {% endif %}
+
+    {% if show_project|default:True %}
+        <div class="mb-2">
+            <span class="badge bg-light text-secondary border fw-medium" style="font-size: 0.7rem;">
+                <i class="bi bi-folder2 me-1"></i>{{ task.project.name }}
+            </span>
+        </div>
+    {% endif %}
+
+    <div class="d-flex justify-content-between align-items-center pt-2 border-top mt-2 gap-2">
+        <div class="d-flex align-items-center gap-2">
+            {% if task.assigned_to %}
+                <span class="tf-avatar tf-avatar-sm"
+                      title="{{ task.assigned_to|user_display_name }}"
+                      style="background-color: {{ task.assigned_to|user_avatar_color }};">
+                    {{ task.assigned_to|user_initials }}
+                </span>
+            {% else %}
+                <span class="tf-avatar tf-avatar-sm" title="Unassigned" style="background-color: #94A3B8;">
+                    <i class="bi bi-person" style="font-size: 0.75rem;"></i>
+                </span>
+            {% endif %}
+            <span class="small {% if task.is_overdue %}tf-text-danger fw-semibold{% else %}tf-text-muted{% endif %}" style="font-size: 0.75rem;">
+                <i class="bi bi-calendar-event me-1"></i>{{ task.due_date|date:"M d" }}
+            </span>
+        </div>
+
+        <form method="post" action="{% url 'tasks:task_update_status' task.pk %}" class="m-0">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+            <select name="status" class="form-select form-select-sm py-1 ps-2"
+                    style="font-size: 0.72rem; width: auto; min-width: 108px;"
+                    onchange="this.form.submit()" aria-label="Change task status">
+                <option value="todo" {% if task.status == 'todo' %}selected{% endif %}>To Do</option>
+                <option value="in_progress" {% if task.status == 'in_progress' %}selected{% endif %}>In Progress</option>
+                <option value="completed" {% if task.status == 'completed' %}selected{% endif %}>Completed</option>
+            </select>
+        </form>
+    </div>
+</div>

@@ -1,0 +1,178 @@
+{% extends 'base.html' %}
+{% load taskflow_tags %}
+
+{% block content %}
+<div class="tf-page-header">
+    <div>
+        <h2 class="tf-page-heading">My Projects</h2>
+        <p class="tf-page-subtitle">Manage projects you own or collaborate on.</p>
+    </div>
+    <div class="tf-page-actions">
+        <a href="{% url 'projects:project_templates' %}" class="btn btn-tf-outline">
+            <i class="bi bi-layers"></i>Use Template
+        </a>
+        <a href="{% url 'projects:project_create' %}" class="btn btn-tf-primary">
+            <i class="bi bi-plus-lg"></i>Create Project
+        </a>
+    </div>
+</div>
+
+<!-- Filter Bar -->
+<div class="tf-card tf-card-body mb-4">
+    <form method="get" class="row g-2 align-items-center">
+        <div class="col-md-4">
+            <div class="position-relative">
+                <i class="bi bi-search position-absolute top-50 start-0 translate-middle-y ms-3 text-muted"></i>
+                <input type="search" name="q" value="{{ search_query }}" class="form-control ps-5" placeholder="Search projects...">
+            </div>
+        </div>
+        <div class="col-sm-4 col-md-2">
+            <select name="status" class="form-select">
+                <option value="">All Statuses</option>
+                {% for val, label in status_choices %}
+                    <option value="{{ val }}" {% if status_filter == val %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-sm-4 col-md-3">
+            <select name="sort" class="form-select">
+                <option value="deadline_asc" {% if sort_by == 'deadline_asc' %}selected{% endif %}>Deadline: Soonest first</option>
+                <option value="deadline_desc" {% if sort_by == 'deadline_desc' %}selected{% endif %}>Deadline: Latest first</option>
+                <option value="newest" {% if sort_by == 'newest' %}selected{% endif %}>Recently created</option>
+                <option value="name" {% if sort_by == 'name' %}selected{% endif %}>Name (A–Z)</option>
+            </select>
+        </div>
+        <input type="hidden" name="view" value="{{ view_mode }}">
+        <div class="col-sm-4 col-md-3 d-flex justify-content-md-end gap-2">
+            <button type="submit" class="btn btn-tf-outline">Apply</button>
+            <div class="btn-group" role="group" aria-label="View mode">
+                <a href="?{% querystring_replace view='grid' %}"
+                   class="btn btn-tf-outline {% if view_mode == 'grid' %}active{% endif %}" title="Grid View">
+                    <i class="bi bi-grid"></i>
+                </a>
+                <a href="?{% querystring_replace view='list' %}"
+                   class="btn btn-tf-outline {% if view_mode == 'list' %}active{% endif %}" title="List View">
+                    <i class="bi bi-list-ul"></i>
+                </a>
+            </div>
+        </div>
+    </form>
+</div>
+
+{% if projects %}
+    {% if view_mode == 'grid' %}
+        <div class="row g-3">
+            {% for project in projects %}
+                <div class="col-md-6 col-xl-4">
+                    <div class="tf-card tf-card-hover h-100 d-flex flex-column">
+                        <div class="tf-card-body d-flex flex-column flex-grow-1">
+                            <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                <span class="tf-badge tf-badge-{{ project.status }}">{{ project.get_status_display }}</span>
+                                <span class="small {% if project.is_overdue %}text-danger fw-semibold{% else %}text-muted{% endif %}">
+                                    <i class="bi bi-calendar3 me-1"></i>{{ project.due_date|date:"M d, Y" }}
+                                </span>
+                            </div>
+
+                            <h5 class="fw-bold mb-1">
+                                <a href="{% url 'projects:project_detail' project.pk %}" class="text-dark stretched-link">
+                                    {{ project.name }}
+                                </a>
+                            </h5>
+                            <p class="text-muted small mb-3 flex-grow-1">
+                                {{ project.description|default:"No description provided."|truncatewords:18 }}
+                            </p>
+
+                            <!-- Progress -->
+                            <div class="mb-3">
+                                <div class="d-flex justify-content-between small mb-1">
+                                    <span class="text-muted">Progress ({{ project.done_tasks }}/{{ project.total_tasks }} tasks)</span>
+                                    <span class="fw-semibold">{{ project.progress_percentage }}%</span>
+                                </div>
+                                <div class="tf-progress">
+                                    <div class="tf-progress-bar {% if project.progress_percentage == 100 %}complete{% endif %}"
+                                         style="width: {{ project.progress_percentage }}%;"></div>
+                                </div>
+                            </div>
+
+                            <div class="d-flex justify-content-between align-items-center border-top pt-3 mt-auto">
+                                <div class="tf-avatar-stack">
+                                    <span class="tf-avatar tf-avatar-sm"
+                                          title="Owner: {{ project.owner|user_display_name }}"
+                                          style="background-color: {{ project.owner|user_avatar_color }};">
+                                        {{ project.owner|user_initials }}
+                                    </span>
+                                    {% for member in project.members.all|slice:":3" %}
+                                        <span class="tf-avatar tf-avatar-sm"
+                                              title="{{ member|user_display_name }}"
+                                              style="background-color: {{ member|user_avatar_color }};">
+                                            {{ member|user_initials }}
+                                        </span>
+                                    {% endfor %}
+                                </div>
+                                <div class="small text-muted">
+                                    Owner: <span class="fw-medium text-dark">{{ project.owner|user_display_name }}</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="tf-card">
+            <div class="table-responsive">
+                <table class="table tf-table">
+                    <thead>
+                        <tr>
+                            <th>Project</th>
+                            <th>Status</th>
+                            <th>Owner</th>
+                            <th>Tasks</th>
+                            <th style="min-width: 140px;">Progress</th>
+                            <th>Start</th>
+                            <th>Due Date</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for project in projects %}
+                            <tr>
+                                <td>
+                                    <a href="{% url 'projects:project_detail' project.pk %}" class="fw-semibold text-dark d-block">
+                                        {{ project.name }}
+                                    </a>
+                                    <span class="text-muted small">{{ project.description|truncatewords:8 }}</span>
+                                </td>
+                                <td><span class="tf-badge tf-badge-{{ project.status }}">{{ project.get_status_display }}</span></td>
+                                <td class="small">{{ project.owner|user_display_name }}</td>
+                                <td class="small text-nowrap">{{ project.done_tasks }} / {{ project.total_tasks }}</td>
+                                <td>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <div class="tf-progress flex-grow-1">
+                                            <div class="tf-progress-bar {% if project.progress_percentage == 100 %}complete{% endif %}"
+                                                 style="width: {{ project.progress_percentage }}%;"></div>
+                                        </div>
+                                        <span class="small fw-semibold">{{ project.progress_percentage }}%</span>
+                                    </div>
+                                </td>
+                                <td class="small text-muted text-nowrap">{{ project.start_date|date:"M d, Y" }}</td>
+                                <td class="small text-nowrap {% if project.is_overdue %}text-danger fw-semibold{% else %}text-muted{% endif %}">
+                                    {{ project.due_date|date:"M d, Y" }}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    {% endif %}
+{% else %}
+    <div class="tf-card tf-empty-state">
+        <div class="tf-empty-icon"><i class="bi bi-folder2-open"></i></div>
+        <h5 class="fw-bold">No projects found</h5>
+        <p class="text-muted small mb-3">Create a new project to start organizing tasks and collaborating with your team.</p>
+        <a href="{% url 'projects:project_create' %}" class="btn btn-tf-primary">
+            <i class="bi bi-plus-lg me-1"></i>Create Project
+        </a>
+    </div>
+{% endif %}
+{% endblock %}

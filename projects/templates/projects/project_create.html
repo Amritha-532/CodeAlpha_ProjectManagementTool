@@ -1,0 +1,78 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="mb-3">
+            <a href="{% if is_edit %}{% url 'projects:project_detail' project.pk %}{% else %}{% url 'projects:project_list' %}{% endif %}" class="small text-muted">
+                <i class="bi bi-arrow-left me-1"></i>Back
+            </a>
+        </div>
+
+        <div class="tf-card">
+            <div class="tf-card-header">
+                <h5 class="fw-bold mb-0">{% if is_edit %}Edit Project{% else %}Create New Project{% endif %}</h5>
+            </div>
+            <div class="tf-card-body">
+                <form method="post" novalidate>
+                    {% csrf_token %}
+
+                    <div class="mb-3">
+                        <label class="form-label" for="{{ form.name.id_for_label }}">Project Name <span class="text-danger">*</span></label>
+                        {{ form.name }}
+                        {% for error in form.name.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label" for="{{ form.description.id_for_label }}">Description</label>
+                        {{ form.description }}
+                        {% for error in form.description.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-4">
+                            <label class="form-label" for="{{ form.start_date.id_for_label }}">Start Date <span class="text-danger">*</span></label>
+                            {{ form.start_date }}
+                            {% for error in form.start_date.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" for="{{ form.due_date.id_for_label }}">Due Date <span class="text-danger">*</span></label>
+                            {{ form.due_date }}
+                            {% for error in form.due_date.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" for="{{ form.status.id_for_label }}">Project Status</label>
+                            {{ form.status }}
+                            {% for error in form.status.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                        </div>
+                    </div>
+
+                    <div class="mb-4">
+                        <label class="form-label">Project Members</label>
+                        {% if form.members.field.queryset.exists %}
+                            <div class="tf-member-checklist">
+                                {{ form.members }}
+                            </div>
+                            <div class="form-text small">You are automatically assigned as the project owner.</div>
+                        {% else %}
+                            <div class="p-3 rounded border bg-light small text-muted">
+                                No other registered users yet. You can add members later from the project's Members tab once teammates register.
+                            </div>
+                        {% endif %}
+                        {% for error in form.members.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                    </div>
+
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-tf-primary">
+                            <i class="bi bi-check2 me-1"></i>{% if is_edit %}Save Changes{% else %}Create Project{% endif %}
+                        </button>
+                        <a href="{% if is_edit %}{% url 'projects:project_detail' project.pk %}{% else %}{% url 'projects:project_list' %}{% endif %}" class="btn btn-tf-outline">
+                            Cancel
+                        </a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

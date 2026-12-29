@@ -1,0 +1,442 @@
+{% extends 'base.html' %}
+{% load taskflow_tags %}
+
+{% block content %}
+<!-- Project Header -->
+<div class="tf-card mb-4">
+    <div class="tf-card-body">
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
+            <div class="min-w-0">
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                    <a href="{% url 'projects:project_list' %}" class="small text-muted">Projects</a>
+                    <span class="text-muted small">/</span>
+                    <span class="tf-badge tf-badge-{{ project.status }}">{{ project.get_status_display }}</span>
+                    {% if project.is_overdue %}
+                        <span class="tf-badge tf-badge-overdue">Overdue</span>
+                    {% endif %}
+                </div>
+                <h2 class="fw-bold fs-4 mb-1">{{ project.name }}</h2>
+                <p class="text-muted small mb-0">{{ project.description|default:"No project description added yet." }}</p>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <a href="{% url 'tasks:timeline' %}?project={{ project.pk }}" class="btn btn-tf-outline">
+                    <i class="bi bi-bar-chart-steps"></i>Timeline
+                </a>
+                <a href="{% url 'tasks:task_create' %}?project={{ project.pk }}&next={{ request.get_full_path|urlencode }}"
+                   class="btn btn-tf-primary">
+                    <i class="bi bi-plus-lg"></i>Create Task
+                </a>
+                {% if can_manage %}
+                    <a href="{% url 'projects:project_edit' project.pk %}" class="btn btn-tf-outline">
+                        <i class="bi bi-pencil"></i>Edit Project
+                    </a>
+                {% endif %}
+                {% if is_owner %}
+                    <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#deleteProjectModal">
+                        <i class="bi bi-trash"></i>
+                    </button>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Workspace Navigation Tabs -->
+    <div class="tf-tabs">
+        <a href="?tab=overview" class="tf-tab {% if active_tab == 'overview' %}active{% endif %}">
+            <i class="bi bi-speedometer2"></i>Overview
+        </a>
+        <a href="?tab=board" class="tf-tab {% if active_tab == 'board' %}active{% endif %}">
+            <i class="bi bi-layout-three-columns"></i>Board
+        </a>
+        <a href="?tab=list" class="tf-tab {% if active_tab == 'list' %}active{% endif %}">
+            <i class="bi bi-list-task"></i>List
+        </a>
+        <a href="?tab=members" class="tf-tab {% if active_tab == 'members' %}active{% endif %}">
+            <i class="bi bi-people"></i>Members ({{ team_members.count }})
+        </a>
+    </div>
+</div>
+
+<!-- TAB: OVERVIEW -->
+{% if active_tab == 'overview' %}
+    <div class="row g-4">
+        <div class="col-lg-8">
+            <div class="row g-3 mb-4">
+                <div class="col-6 col-md-3">
+                    <div class="tf-card tf-card-body text-center">
+                        <div class="tf-stat-label">Total Tasks</div>
+                        <div class="tf-stat-value">{{ project.total_tasks_count }}</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="tf-card tf-card-body text-center">
+                        <div class="tf-stat-label">Completed</div>
+                        <div class="tf-stat-value text-success">{{ project.completed_tasks_count }}</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="tf-card tf-card-body text-center">
+                        <div class="tf-stat-label">Pending</div>
+                        <div class="tf-stat-value text-warning">{{ project.pending_tasks_count }}</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="tf-card tf-card-body text-center">
+                        <div class="tf-stat-label">Progress</div>
+                        <div class="tf-stat-value" style="color: var(--tf-indigo);" data-project-progress-label>{{ project.progress_percentage }}%</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="tf-card mb-4">
+                <div class="tf-card-body">
+                    <div class="d-flex justify-content-between small mb-2">
+                        <span class="fw-semibold">Overall Completion</span>
+                        <span class="fw-bold">{{ project.completed_tasks_count }} of {{ project.total_tasks_count }} tasks completed</span>
+                    </div>
+                    <div class="tf-progress" style="height: 12px;">
+                        <div class="tf-progress-bar {% if project.progress_percentage == 100 %}complete{% endif %}"
+                             data-project-progress-bar
+                             style="width: {{ project.progress_percentage }}%;"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="tf-card">
+                <div class="tf-card-header">
+                    <h5 class="fw-bold mb-0 fs-6">Recent Project Activity</h5>
+                </div>
+                <div class="tf-card-body py-2">
+                    {% for act in activities %}
+                        <div class="tf-activity-item">
+                            <span class="tf-activity-dot"><i class="bi bi-clock-history"></i></span>
+                            <div>
+                                <div class="small">{{ act.description }}</div>
+                                <div class="text-muted" style="font-size: 0.72rem;">{{ act.created_at|timesince }} ago</div>
+                            </div>
+                        </div>
+                    {% empty %}
+                        <p class="text-muted small py-3 text-center mb-0">No activity recorded yet.</p>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-4">
+            <div class="tf-card mb-4">
+                <div class="tf-card-header">
+                    <h5 class="fw-bold mb-0 fs-6">Project Details</h5>
+                </div>
+                <div class="tf-card-body">
+                    <div class="mb-3">
+                        <div class="text-muted small mb-1">Project Owner</div>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="tf-avatar tf-avatar-sm" style="background-color: {{ project.owner|user_avatar_color }};">
+                                {{ project.owner|user_initials }}
+                            </span>
+                            <span class="fw-semibold small">{{ project.owner|user_display_name }}</span>
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <div class="text-muted small">Start Date</div>
+                            <div class="fw-semibold small">{{ project.start_date|date:"M d, Y" }}</div>
+                        </div>
+                        <div class="col-6">
+                            <div class="text-muted small">Deadline</div>
+                            <div class="fw-semibold small {% if project.is_overdue %}text-danger{% endif %}">{{ project.due_date|date:"M d, Y" }}</div>
+                        </div>
+                    </div>
+                    <div class="text-muted small mb-1">Team Members ({{ team_members.count }})</div>
+                    <div class="d-flex flex-wrap gap-2">
+                        {% for member in team_members %}
+                            <span class="tf-avatar tf-avatar-sm" title="{{ member|user_display_name }}"
+                                  style="background-color: {{ member|user_avatar_color }};">
+                                {{ member|user_initials }}
+                            </span>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+<!-- TAB: KANBAN BOARD -->
+{% elif active_tab == 'board' %}
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div class="small text-muted">
+            <i class="bi bi-info-circle me-1"></i>Drag tasks between columns or use the status dropdown on any card.
+        </div>
+        <div class="d-flex align-items-center gap-2 small">
+            <span class="text-muted">Progress:</span>
+            <div class="tf-progress" style="width: 120px;">
+                <div class="tf-progress-bar" data-project-progress-bar style="width: {{ project.progress_percentage }}%;"></div>
+            </div>
+            <span class="fw-semibold" data-project-progress-label>{{ project.progress_percentage }}%</span>
+        </div>
+    </div>
+    <div class="tf-kanban-scroll">
+    <div class="tf-kanban-grid" data-kanban-board>
+        <!-- TO DO -->
+        <div class="tf-kanban-col" data-status="todo">
+            <div class="tf-kanban-col-header">
+                <span class="tf-kanban-col-title">
+                    <span class="tf-col-dot" style="background: #64748B;"></span>
+                    To Do
+                    <span class="badge rounded-pill bg-white text-dark border ms-1" data-col-count>{{ todo_tasks.count }}</span>
+                </span>
+                <a href="{% url 'tasks:task_create' %}?project={{ project.pk }}&status=todo&next={{ request.get_full_path|urlencode }}"
+                   class="text-muted" title="Add To Do task"><i class="bi bi-plus-lg"></i></a>
+            </div>
+            <div class="tf-kanban-list">
+                {% for task in todo_tasks %}
+                    {% include 'includes/task_card.html' with task=task show_project=False %}
+                {% empty %}
+                    <div class="tf-kanban-empty text-center text-muted small py-4">No tasks in To Do</div>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- IN PROGRESS -->
+        <div class="tf-kanban-col" data-status="in_progress">
+            <div class="tf-kanban-col-header">
+                <span class="tf-kanban-col-title">
+                    <span class="tf-col-dot" style="background: #6366F1;"></span>
+                    In Progress
+                    <span class="badge rounded-pill bg-white text-dark border ms-1" data-col-count>{{ in_progress_tasks.count }}</span>
+                </span>
+                <a href="{% url 'tasks:task_create' %}?project={{ project.pk }}&status=in_progress&next={{ request.get_full_path|urlencode }}"
+                   class="text-muted" title="Add In Progress task"><i class="bi bi-plus-lg"></i></a>
+            </div>
+            <div class="tf-kanban-list">
+                {% for task in in_progress_tasks %}
+                    {% include 'includes/task_card.html' with task=task show_project=False %}
+                {% empty %}
+                    <div class="tf-kanban-empty text-center text-muted small py-4">No tasks in progress</div>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- COMPLETED -->
+        <div class="tf-kanban-col" data-status="completed">
+            <div class="tf-kanban-col-header">
+                <span class="tf-kanban-col-title">
+                    <span class="tf-col-dot" style="background: #16A34A;"></span>
+                    Completed
+                    <span class="badge rounded-pill bg-white text-dark border ms-1" data-col-count>{{ completed_tasks.count }}</span>
+                </span>
+                <a href="{% url 'tasks:task_create' %}?project={{ project.pk }}&status=completed&next={{ request.get_full_path|urlencode }}"
+                   class="text-muted" title="Add Completed task"><i class="bi bi-plus-lg"></i></a>
+            </div>
+            <div class="tf-kanban-list">
+                {% for task in completed_tasks %}
+                    {% include 'includes/task_card.html' with task=task show_project=False %}
+                {% empty %}
+                    <div class="tf-kanban-empty text-center text-muted small py-4">No completed tasks yet</div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+    </div>
+
+<!-- TAB: LIST -->
+{% elif active_tab == 'list' %}
+    <div class="tf-card tf-card-body mb-3">
+        <form method="get" class="row g-2 align-items-center">
+            <input type="hidden" name="tab" value="list">
+            <div class="col-md-5">
+                <input type="search" name="q" value="{{ list_query }}" class="form-control" placeholder="Search tasks in this project...">
+            </div>
+            <div class="col-sm-4 col-md-3">
+                <select name="status" class="form-select">
+                    <option value="">All Statuses</option>
+                    {% for val, label in status_choices %}
+                        <option value="{{ val }}" {% if list_status == val %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-sm-4 col-md-2">
+                <select name="priority" class="form-select">
+                    <option value="">All Priorities</option>
+                    {% for val, label in priority_choices %}
+                        <option value="{{ val }}" {% if list_priority == val %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-sm-4 col-md-2">
+                <button type="submit" class="btn btn-tf-outline w-100">Filter</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="tf-card">
+        <div class="table-responsive">
+            <table class="table tf-table">
+                <thead>
+                    <tr>
+                        <th>Task Title</th>
+                        <th>Assigned To</th>
+                        <th>Priority</th>
+                        <th>Status</th>
+                        <th>Due Date</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for task in filtered_tasks %}
+                        <tr>
+                            <td>
+                                <a href="{% url 'tasks:task_detail' task.pk %}" class="fw-semibold text-dark">{{ task.title }}</a>
+                            </td>
+                            <td class="small">{{ task.assigned_to|user_display_name }}</td>
+                            <td><span class="tf-badge tf-badge-{{ task.priority }}">{{ task.get_priority_display }}</span></td>
+                            <td><span class="tf-badge tf-badge-{{ task.status }}">{{ task.get_status_display }}</span></td>
+                            <td class="small {% if task.is_overdue %}text-danger fw-semibold{% else %}text-muted{% endif %} text-nowrap">
+                                {{ task.due_date|date:"M d, Y" }}
+                            </td>
+                            <td class="text-end text-nowrap">
+                                <a href="{% url 'tasks:task_detail' task.pk %}" class="btn btn-sm btn-tf-outline py-1 px-2" title="View"><i class="bi bi-eye"></i></a>
+                                <a href="{% url 'tasks:task_edit' task.pk %}" class="btn btn-sm btn-tf-outline py-1 px-2" title="Edit"><i class="bi bi-pencil"></i></a>
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr>
+                            <td colspan="6" class="text-center py-4 text-muted small">No tasks match your filters.</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+<!-- TAB: MEMBERS -->
+{% elif active_tab == 'members' %}
+    <div class="row g-4">
+        <div class="col-lg-{% if is_owner %}8{% else %}12{% endif %}">
+            <div class="tf-card">
+                <div class="tf-card-header">
+                    <h5 class="fw-bold mb-0 fs-6">Project Team</h5>
+                </div>
+                <div class="table-responsive">
+                    <table class="table tf-table">
+                        <thead>
+                            <tr>
+                                <th>Member</th>
+                                <th>Role</th>
+                                <th>Assigned Tasks</th>
+                                <th>Completed</th>
+                                {% if is_owner %}<th class="text-end">Action</th>{% endif %}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for member in team_members %}
+                                <tr>
+                                    <td>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <span class="tf-avatar tf-avatar-sm" style="background-color: {{ member|user_avatar_color }};">
+                                                {{ member|user_initials }}
+                                            </span>
+                                            <div>
+                                                <div class="fw-semibold small">{{ member|user_display_name }}</div>
+                                                <div class="text-muted" style="font-size: 0.72rem;">{{ member.email }}</div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        {% if member.id == project.owner_id %}
+                                            <span class="tf-badge tf-badge-active">Project Owner</span>
+                                        {% elif is_owner %}
+                                            <form method="post" action="{% url 'projects:project_update_member_role' project.pk member.id %}" class="m-0">
+                                                {% csrf_token %}
+                                                <select name="role" class="form-select form-select-sm" style="width: auto; min-width: 145px;" onchange="this.form.submit()">
+                                                    {% for r_val, r_label in role_choices %}
+                                                        <option value="{{ r_val }}" {% if member.project_role == r_val %}selected{% endif %}>{{ r_label }}</option>
+                                                    {% endfor %}
+                                                </select>
+                                            </form>
+                                        {% else %}
+                                            <span class="tf-badge {% if member.project_role == 'manager' %}tf-badge-planned{% else %}tf-badge-todo{% endif %}">
+                                                {{ member.project_role_label }}
+                                            </span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="small fw-medium">{{ member.project_assigned }}</td>
+                                    <td class="small text-success fw-medium">{{ member.project_completed }}</td>
+                                    {% if is_owner %}
+                                        <td class="text-end">
+                                            {% if member.id != project.owner_id %}
+                                                <form method="post" action="{% url 'projects:project_remove_member' project.pk member.id %}"
+                                                      onsubmit="return confirm('Remove {{ member|user_display_name|escapejs }} from this project?');">
+                                                    {% csrf_token %}
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger py-1 px-2">Remove</button>
+                                                </form>
+                                            {% endif %}
+                                        </td>
+                                    {% endif %}
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        {% if is_owner %}
+            <div class="col-lg-4">
+                <div class="tf-card">
+                    <div class="tf-card-header">
+                        <h5 class="fw-bold mb-0 fs-6">Add Member</h5>
+                    </div>
+                    <div class="tf-card-body">
+                        {% if add_member_form.fields.user.queryset.exists %}
+                            <form method="post" action="{% url 'projects:project_add_member' project.pk %}">
+                                {% csrf_token %}
+                                <div class="mb-3">
+                                    <label class="form-label" for="{{ add_member_form.user.id_for_label }}">Select User</label>
+                                    {{ add_member_form.user }}
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label" for="{{ add_member_form.role.id_for_label }}">Project Role</label>
+                                    {{ add_member_form.role }}
+                                </div>
+                                <button type="submit" class="btn btn-tf-primary w-100">
+                                    <i class="bi bi-person-plus me-1"></i>Add to Project
+                                </button>
+                            </form>
+                        {% else %}
+                            <p class="text-muted small mb-0">All registered users are already part of this project.</p>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        {% endif %}
+    </div>
+{% endif %}
+
+<!-- Delete Project Confirmation Modal -->
+{% if is_owner %}
+<div class="modal fade" id="deleteProjectModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow" style="border-radius: 12px;">
+            <div class="modal-header border-0">
+                <h5 class="modal-title fw-bold">Delete Project?</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body pt-0">
+                <p class="text-muted mb-0">
+                    Are you sure you want to delete <strong>{{ project.name }}</strong>?
+                    This will permanently delete all tasks, comments, and activity logs inside it.
+                </p>
+            </div>
+            <div class="modal-footer border-0">
+                <button type="button" class="btn btn-tf-outline" data-bs-dismiss="modal">Cancel</button>
+                <form method="post" action="{% url 'projects:project_delete' project.pk %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-danger">Delete Project</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

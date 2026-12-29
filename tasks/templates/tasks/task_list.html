@@ -1,0 +1,158 @@
+{% extends 'base.html' %}
+{% load taskflow_tags %}
+
+{% block content %}
+<div class="tf-page-header">
+    <div>
+        <h2 class="tf-page-heading">Task List</h2>
+        <p class="tf-page-subtitle">Filter, sort, and manage tasks across all your projects.</p>
+    </div>
+    <div class="tf-page-actions">
+        <a href="{% url 'tasks:task_board' %}" class="btn btn-tf-outline">
+            <i class="bi bi-layout-three-columns"></i>Board View
+        </a>
+        <a href="{% url 'tasks:task_create' %}" class="btn btn-tf-primary">
+            <i class="bi bi-plus-lg"></i>Create Task
+        </a>
+    </div>
+</div>
+
+<!-- Filters -->
+<div class="tf-card tf-card-body mb-4">
+    <form method="get" class="row g-2 align-items-center">
+        <div class="col-md-3">
+            <input type="search" name="q" value="{{ search_query }}" class="form-control" placeholder="Search tasks...">
+        </div>
+        <div class="col-sm-6 col-md-2">
+            <select name="project" class="form-select">
+                <option value="">All Projects</option>
+                {% for proj in accessible_projects %}
+                    <option value="{{ proj.pk }}" {% if project_filter == proj.pk|stringformat:"s" %}selected{% endif %}>{{ proj.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-sm-6 col-md-2">
+            <select name="status" class="form-select">
+                <option value="">All Statuses</option>
+                {% for val, label in status_choices %}
+                    <option value="{{ val }}" {% if status_filter == val %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-sm-4 col-md-2">
+            <select name="priority" class="form-select">
+                <option value="">All Priorities</option>
+                {% for val, label in priority_choices %}
+                    <option value="{{ val }}" {% if priority_filter == val %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-sm-4 col-md-2">
+            <select name="sort" class="form-select">
+                <option value="deadline_asc" {% if sort_by == 'deadline_asc' %}selected{% endif %}>Due soonest</option>
+                <option value="deadline_desc" {% if sort_by == 'deadline_desc' %}selected{% endif %}>Due latest</option>
+                <option value="newest" {% if sort_by == 'newest' %}selected{% endif %}>Newest</option>
+                <option value="title" {% if sort_by == 'title' %}selected{% endif %}>Title A–Z</option>
+            </select>
+        </div>
+        <div class="col-sm-4 col-md-1">
+            <button type="submit" class="btn btn-tf-outline w-100">Go</button>
+        </div>
+    </form>
+</div>
+
+<div class="tf-card">
+    <div class="table-responsive">
+        <table class="table tf-table">
+            <thead>
+                <tr>
+                    <th>Task Title</th>
+                    <th>Project</th>
+                    <th>Assigned To</th>
+                    <th>Priority</th>
+                    <th>Status</th>
+                    <th>Due Date</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for task in page_obj %}
+                    <tr>
+                        <td>
+                            <a href="{% url 'tasks:task_detail' task.pk %}" class="fw-semibold text-dark d-block">{{ task.title }}</a>
+                        </td>
+                        <td class="small">
+                            <a href="{% url 'projects:project_detail' task.project.pk %}" class="text-muted">{{ task.project.name }}</a>
+                        </td>
+                        <td>
+                            <div class="d-flex align-items-center gap-2">
+                                {% if task.assigned_to %}
+                                    <span class="tf-avatar tf-avatar-sm" style="background-color: {{ task.assigned_to|user_avatar_color }};">
+                                        {{ task.assigned_to|user_initials }}
+                                    </span>
+                                    <span class="small">{{ task.assigned_to|user_display_name }}</span>
+                                {% else %}
+                                    <span class="small text-muted">Unassigned</span>
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td><span class="tf-badge tf-badge-{{ task.priority }}">{{ task.get_priority_display }}</span></td>
+                        <td><span class="tf-badge tf-badge-{{ task.status }}">{{ task.get_status_display }}</span></td>
+                        <td class="small text-nowrap {% if task.is_overdue %}text-danger fw-semibold{% else %}text-muted{% endif %}">
+                            {{ task.due_date|date:"M d, Y" }}
+                        </td>
+                        <td class="text-end text-nowrap">
+                            <a href="{% url 'tasks:task_detail' task.pk %}" class="btn btn-sm btn-tf-outline py-1 px-2" title="View Details">
+                                <i class="bi bi-eye"></i>
+                            </a>
+                            <a href="{% url 'tasks:task_edit' task.pk %}" class="btn btn-sm btn-tf-outline py-1 px-2" title="Edit Task">
+                                <i class="bi bi-pencil"></i>
+                            </a>
+                            {% if task.project.owner_id == request.user.id or task.created_by_id == request.user.id %}
+                                <form method="post" action="{% url 'tasks:task_delete' task.pk %}" class="d-inline"
+                                      onsubmit="return confirm('Delete task &quot;{{ task.title|escapejs }}&quot;?');">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger py-1 px-2" title="Delete Task">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="7" class="text-center py-5 text-muted">
+                            No tasks found matching your filters.
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Pagination -->
+    {% if page_obj.has_other_pages %}
+        <div class="px-3 py-3 border-top d-flex justify-content-between align-items-center">
+            <div class="small text-muted">
+                Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }} ({{ page_obj.paginator.count }} tasks)
+            </div>
+            <nav aria-label="Task pagination">
+                <ul class="pagination pagination-sm mb-0">
+                    {% if page_obj.has_previous %}
+                        <li class="page-item">
+                            <a class="page-link" href="?{% querystring_replace page=page_obj.previous_page_number %}">Previous</a>
+                        </li>
+                    {% endif %}
+                    <li class="page-item active"><span class="page-link">{{ page_obj.number }}</span></li>
+                    {% if page_obj.has_next %}
+                        <li class="page-item">
+                            <a class="page-link" href="?{% querystring_replace page=page_obj.next_page_number %}">Next</a>
+                        </li>
+                    {% endif %}
+                </ul>
+            </nav>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}

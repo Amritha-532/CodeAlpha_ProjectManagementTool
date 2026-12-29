@@ -1,0 +1,49 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="tf-page-header">
+    <div>
+        <h2 class="tf-page-heading">Project Templates</h2>
+        <p class="tf-page-subtitle">Launch a structured project instantly with pre-built tasks and checklists.</p>
+    </div>
+    <div class="tf-page-actions">
+        <a href="{% url 'projects:project_create' %}" class="btn btn-tf-outline">
+            <i class="bi bi-file-earmark-plus"></i>Blank Project
+        </a>
+        <a href="{% url 'projects:project_list' %}" class="btn btn-tf-outline">
+            <i class="bi bi-arrow-left"></i>Back to Projects
+        </a>
+    </div>
+</div>
+
+<div class="row g-3">
+    {% for tpl in templates %}
+        <div class="col-md-6 col-xl-4">
+            <div class="tf-card tf-card-hover tf-card-body d-flex flex-column h-100">
+                <div class="d-flex justify-content-between align-items-start gap-2 mb-3">
+                    <span class="tf-template-icon"><i class="bi {{ tpl.icon }}"></i></span>
+                    <span class="tf-badge tf-badge-planned">{{ tpl.category }}</span>
+                </div>
+                <h3 class="fw-bold fs-5 mb-2">{{ tpl.name }}</h3>
+                <p class="tf-text-muted small mb-3 flex-grow-1">{{ tpl.description }}</p>
+
+                <div class="d-flex justify-content-between align-items-center small tf-text-muted border-top pt-3 mt-auto mb-3">
+                    <span><i class="bi bi-check2-square me-1"></i>{{ tpl.suggested_tasks|length }} suggested tasks</span>
+                    <span><i class="bi bi-calendar-range me-1"></i>~{{ tpl.default_duration_days }} days</span>
+                </div>
+
+                <a href="{% url 'projects:project_use_template' tpl.pk %}" class="btn btn-tf-primary w-100">
+                    <i class="bi bi-magic"></i>Use Template
+                </a>
+            </div>
+        </div>
+    {% empty %}
+        <div class="col-12">
+            <div class="tf-card tf-empty-state">
+                <div class="tf-empty-icon"><i class="bi bi-layers"></i></div>
+                <h5 class="fw-bold">No templates available</h5>
+            </div>
+        </div>
+    {% endfor %}
+</div>
+{% endblock %}

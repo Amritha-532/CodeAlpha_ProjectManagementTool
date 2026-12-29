@@ -1,0 +1,87 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="tf-page-header">
+    <div>
+        <h2 class="tf-page-heading">My Tasks</h2>
+        <p class="tf-page-subtitle">Tasks assigned specifically to you across all projects.</p>
+    </div>
+    <div class="tf-page-actions">
+        <a href="{% url 'tasks:task_create' %}" class="btn btn-tf-primary">
+            <i class="bi bi-plus-lg"></i>New Task
+        </a>
+    </div>
+</div>
+
+<!-- Filter Tabs -->
+<div class="tf-card mb-4 overflow-hidden">
+    <div class="tf-tabs border-top-0">
+        <a href="?tab=all" class="tf-tab {% if active_tab == 'all' %}active{% endif %}">
+            All Tasks <span class="badge rounded-pill bg-light text-dark border">{{ counts.all }}</span>
+        </a>
+        <a href="?tab=today" class="tf-tab {% if active_tab == 'today' %}active{% endif %}">
+            Today <span class="badge rounded-pill bg-light text-dark border">{{ counts.today }}</span>
+        </a>
+        <a href="?tab=upcoming" class="tf-tab {% if active_tab == 'upcoming' %}active{% endif %}">
+            Upcoming <span class="badge rounded-pill bg-light text-dark border">{{ counts.upcoming }}</span>
+        </a>
+        <a href="?tab=overdue" class="tf-tab {% if active_tab == 'overdue' %}active{% endif %}">
+            Overdue <span class="badge rounded-pill {% if counts.overdue %}bg-danger text-white{% else %}bg-light text-dark border{% endif %}">{{ counts.overdue }}</span>
+        </a>
+        <a href="?tab=completed" class="tf-tab {% if active_tab == 'completed' %}active{% endif %}">
+            Completed <span class="badge rounded-pill bg-light text-dark border">{{ counts.completed }}</span>
+        </a>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table tf-table">
+            <thead>
+                <tr>
+                    <th>Task</th>
+                    <th>Project</th>
+                    <th>Priority</th>
+                    <th>Deadline</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for task in tasks %}
+                    <tr>
+                        <td>
+                            <a href="{% url 'tasks:task_detail' task.pk %}" class="fw-semibold text-dark d-block">{{ task.title }}</a>
+                            {% if task.description %}
+                                <span class="text-muted small">{{ task.description|truncatewords:10 }}</span>
+                            {% endif %}
+                        </td>
+                        <td class="small">
+                            <a href="{% url 'projects:project_detail' task.project.pk %}" class="text-muted">{{ task.project.name }}</a>
+                        </td>
+                        <td><span class="tf-badge tf-badge-{{ task.priority }}">{{ task.get_priority_display }}</span></td>
+                        <td class="small text-nowrap {% if task.is_overdue %}text-danger fw-semibold{% elif task.is_due_today %}text-warning fw-semibold{% else %}text-muted{% endif %}">
+                            {{ task.due_date|date:"M d, Y" }}
+                        </td>
+                        <td style="width: 155px;">
+                            <form method="post" action="{% url 'tasks:task_update_status' task.pk %}" class="m-0">
+                                {% csrf_token %}
+                                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                <select name="status" class="form-select form-select-sm" onchange="this.form.submit()" aria-label="Update status">
+                                    {% for val, label in status_choices %}
+                                        <option value="{{ val }}" {% if task.status == val %}selected{% endif %}>{{ label }}</option>
+                                    {% endfor %}
+                                </select>
+                            </form>
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="5" class="text-center py-5 text-muted">
+                            <i class="bi bi-check2-all fs-2 d-block mb-2 opacity-50"></i>
+                            No tasks in this category right now.
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

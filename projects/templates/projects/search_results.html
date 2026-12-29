@@ -1,0 +1,155 @@
+{% extends 'base.html' %}
+{% load taskflow_tags %}
+
+{% block content %}
+<div class="tf-page-header">
+    <div>
+        <h2 class="tf-page-heading">Global Search &amp; Filters</h2>
+        <p class="tf-page-subtitle">Search across projects, tasks, and team members you are authorized to access.</p>
+    </div>
+</div>
+
+<!-- Combinable Filter Form -->
+<div class="tf-card tf-card-body mb-4">
+    <form method="get" class="row g-2 align-items-end">
+        <div class="col-md-4">
+            <label class="form-label small">Keyword</label>
+            <input type="search" name="q" value="{{ query }}" class="form-control" placeholder="Search projects, tasks, or people...">
+        </div>
+        <div class="col-sm-6 col-md-2">
+            <label class="form-label small">Project</label>
+            <select name="project" class="form-select">
+                <option value="">All Projects</option>
+                {% for p in accessible_projects %}
+                    <option value="{{ p.pk }}" {% if project_filter == p.pk|stringformat:"s" %}selected{% endif %}>{{ p.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-sm-6 col-md-2">
+            <label class="form-label small">Status</label>
+            <select name="status" class="form-select">
+                <option value="">All Statuses</option>
+                {% for val, label in status_choices %}
+                    <option value="{{ val }}" {% if status_filter == val %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-sm-6 col-md-2">
+            <label class="form-label small">Priority</label>
+            <select name="priority" class="form-select">
+                <option value="">All Priorities</option>
+                {% for val, label in priority_choices %}
+                    <option value="{{ val }}" {% if priority_filter == val %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-sm-6 col-md-2">
+            <label class="form-label small">Assigned To</label>
+            <select name="assigned_to" class="form-select">
+                <option value="">Anyone</option>
+                {% for u in collaborators %}
+                    <option value="{{ u.pk }}" {% if assignee_filter == u.pk|stringformat:"s" %}selected{% endif %}>{{ u|user_display_name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-sm-6 col-md-3">
+            <label class="form-label small">Due Date</label>
+            <input type="date" name="due_date" value="{{ due_date_filter }}" class="form-control">
+        </div>
+        <div class="col-sm-6 col-md-3">
+            <div class="form-check mb-2">
+                <input type="checkbox" name="overdue" value="1" id="idOverdueOnly" class="form-check-input" {% if overdue_only %}checked{% endif %}>
+                <label class="form-check-label small" for="idOverdueOnly">Overdue tasks only</label>
+            </div>
+        </div>
+        <div class="col-md-6 d-flex justify-content-md-end gap-2">
+            {% if has_filters %}
+                <a href="{% url 'projects:search' %}" class="btn btn-tf-outline">Clear Filters</a>
+            {% endif %}
+            <button type="submit" class="btn btn-tf-primary"><i class="bi bi-search"></i>Search</button>
+        </div>
+    </form>
+</div>
+
+{% if has_filters %}
+    <div class="row g-4">
+        <div class="col-lg-5">
+            <div class="tf-card mb-4">
+                <div class="tf-card-header">
+                    <h3 class="tf-card-title">Projects ({{ matching_projects.count }})</h3>
+                </div>
+                <div class="list-group list-group-flush">
+                    {% for project in matching_projects %}
+                        <a href="{% url 'projects:project_detail' project.pk %}" class="list-group-item list-group-item-action py-3">
+                            <div class="d-flex justify-content-between align-items-center gap-2">
+                                <span class="fw-semibold">{{ project.name }}</span>
+                                <span class="tf-badge tf-badge-{{ project.status }}">{{ project.get_status_display }}</span>
+                            </div>
+                            <div class="tf-text-muted small mt-1">{{ project.description|truncatewords:12 }}</div>
+                        </a>
+                    {% empty %}
+                        <div class="p-4 text-center tf-text-muted small">No matching projects found.</div>
+                    {% endfor %}
+                </div>
+            </div>
+
+            {% if query %}
+                <div class="tf-card">
+                    <div class="tf-card-header">
+                        <h3 class="tf-card-title">Team Members ({{ matching_members.count }})</h3>
+                    </div>
+                    <div class="list-group list-group-flush">
+                        {% for member in matching_members %}
+                            <div class="list-group-item d-flex align-items-center gap-2 py-2">
+                                <span class="tf-avatar tf-avatar-sm" style="background-color: {{ member|user_avatar_color }};">{{ member|user_initials }}</span>
+                                <div class="min-w-0">
+                                    <div class="fw-semibold small text-truncate">{{ member|user_display_name }}</div>
+                                    <div class="tf-text-muted" style="font-size: 0.72rem;">@{{ member.username }} &middot; {{ member.email }}</div>
+                                </div>
+                            </div>
+                        {% empty %}
+                            <div class="p-4 text-center tf-text-muted small">No matching team members found.</div>
+                        {% endfor %}
+                    </div>
+                </div>
+            {% endif %}
+        </div>
+
+        <div class="col-lg-7">
+            <div class="tf-card">
+                <div class="tf-card-header">
+                    <h3 class="tf-card-title">Tasks ({{ matching_tasks.count }})</h3>
+                </div>
+                <div class="list-group list-group-flush">
+                    {% for task in matching_tasks %}
+                        <a href="{% url 'tasks:task_detail' task.pk %}" class="list-group-item list-group-item-action py-3">
+                            <div class="d-flex justify-content-between align-items-center gap-2">
+                                <span class="fw-semibold">{{ task.title }}</span>
+                                <div class="d-flex gap-1">
+                                    <span class="tf-badge tf-badge-{{ task.priority }}">{{ task.get_priority_display }}</span>
+                                    <span class="tf-badge tf-badge-{{ task.status }}">{{ task.get_status_display }}</span>
+                                </div>
+                            </div>
+                            <div class="tf-text-muted small mt-1">
+                                {{ task.project.name }} &middot; Assigned: {{ task.assigned_to|user_display_name }} &middot; Due {{ task.due_date|date:"M d, Y" }}
+                            </div>
+                        </a>
+                    {% empty %}
+                        <div class="tf-empty-state py-4">
+                            <div class="tf-empty-icon"><i class="bi bi-search"></i></div>
+                            <h6 class="fw-bold mb-1">No tasks match your filters</h6>
+                            <p class="tf-text-muted small mb-0">Try broadening your keyword or clearing one of the filters.</p>
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+{% else %}
+    <div class="tf-card tf-empty-state">
+        <div class="tf-empty-icon"><i class="bi bi-funnel"></i></div>
+        <h5 class="fw-bold mb-1">Search across TaskFlow</h5>
+        <p class="tf-text-muted small mb-0">Enter a keyword or choose any combination of filters above to find projects, tasks, and team members.</p>
+    </div>
+{% endif %}
+{% endblock %}

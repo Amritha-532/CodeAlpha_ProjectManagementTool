@@ -1,0 +1,360 @@
+{% extends 'base.html' %}
+{% load taskflow_tags %}
+
+{% block content %}
+<!-- Header & Quick Actions -->
+<div class="tf-page-header">
+    <div>
+        <h2 class="tf-page-heading">Dashboard</h2>
+        <p class="tf-page-subtitle">
+            {{ greeting }}, <strong>{{ request.user|user_display_name }}</strong>! Overall task completion:
+            <strong class="tf-text-indigo">{{ stats.overall_completion }}%</strong>.
+        </p>
+    </div>
+    <div class="tf-page-actions">
+        <form method="get" class="m-0">
+            <select name="range" class="form-select" style="width: auto; min-width: 145px;" onchange="this.form.submit()" aria-label="Date range filter">
+                <option value="all" {% if range_filter == 'all' %}selected{% endif %}>All Time</option>
+                <option value="30d" {% if range_filter == '30d' %}selected{% endif %}>Last 30 Days</option>
+                <option value="90d" {% if range_filter == '90d' %}selected{% endif %}>Last 90 Days</option>
+                <option value="6m" {% if range_filter == '6m' %}selected{% endif %}>Last 6 Months</option>
+            </select>
+        </form>
+        <a href="{% url 'tasks:task_create' %}" class="btn btn-tf-outline">
+            <i class="bi bi-plus-circle"></i>Create Task
+        </a>
+        <a href="{% url 'projects:project_create' %}" class="btn btn-tf-primary">
+            <i class="bi bi-folder-plus"></i>Create Project
+        </a>
+    </div>
+</div>
+
+<!-- 6 Dynamic Statistics Cards -->
+<div class="tf-stats-grid">
+    <div class="tf-stat-card">
+        <div class="tf-stat-top">
+            <span class="tf-stat-label">Total Projects</span>
+            <span class="tf-stat-icon" style="background: var(--tf-indigo-soft); color: var(--tf-indigo);"><i class="bi bi-folder2"></i></span>
+        </div>
+        <div class="tf-stat-value">{{ stats.total_projects }}</div>
+    </div>
+    <div class="tf-stat-card">
+        <div class="tf-stat-top">
+            <span class="tf-stat-label">Active Projects</span>
+            <span class="tf-stat-icon" style="background: var(--tf-info-soft); color: var(--tf-info);"><i class="bi bi-lightning-charge"></i></span>
+        </div>
+        <div class="tf-stat-value">{{ stats.active_projects }}</div>
+    </div>
+    <div class="tf-stat-card">
+        <div class="tf-stat-top">
+            <span class="tf-stat-label">Total Tasks</span>
+            <span class="tf-stat-icon" style="background: var(--tf-indigo-soft); color: var(--tf-indigo);"><i class="bi bi-list-check"></i></span>
+        </div>
+        <div class="tf-stat-value">{{ stats.total_tasks }}</div>
+    </div>
+    <div class="tf-stat-card">
+        <div class="tf-stat-top">
+            <span class="tf-stat-label">Completed Tasks</span>
+            <span class="tf-stat-icon" style="background: var(--tf-success-soft); color: var(--tf-success);"><i class="bi bi-check-circle"></i></span>
+        </div>
+        <div class="tf-stat-value tf-text-success">{{ stats.completed_tasks }}</div>
+    </div>
+    <div class="tf-stat-card">
+        <div class="tf-stat-top">
+            <span class="tf-stat-label">Pending Tasks</span>
+            <span class="tf-stat-icon" style="background: var(--tf-warning-soft); color: var(--tf-warning);"><i class="bi bi-hourglass-split"></i></span>
+        </div>
+        <div class="tf-stat-value tf-text-warning">{{ stats.pending_tasks }}</div>
+    </div>
+    <div class="tf-stat-card">
+        <div class="tf-stat-top">
+            <span class="tf-stat-label">Overdue Tasks</span>
+            <span class="tf-stat-icon" style="background: var(--tf-danger-soft); color: var(--tf-danger);"><i class="bi bi-exclamation-triangle"></i></span>
+        </div>
+        <div class="tf-stat-value tf-text-danger">{{ stats.overdue_tasks }}</div>
+    </div>
+</div>
+
+<!-- Row 1: Project Overview & Task Status Chart -->
+<div class="tf-dashboard-row-primary">
+    <div class="tf-card d-flex flex-column h-100">
+        <div class="tf-card-header">
+            <h3 class="tf-card-title">Project Overview</h3>
+            <a href="{% url 'projects:project_list' %}" class="small fw-medium text-nowrap">View all &rarr;</a>
+        </div>
+        <div class="table-responsive flex-grow-1">
+            <table class="table tf-table">
+                <thead>
+                    <tr>
+                        <th>Project</th>
+                        <th>Status</th>
+                        <th style="min-width: 150px;">Progress</th>
+                        <th>Deadline</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for project in overview_projects %}
+                        <tr>
+                            <td>
+                                <a href="{% url 'projects:project_detail' project.pk %}" class="fw-semibold text-dark d-block">{{ project.name }}</a>
+                                <span class="tf-text-muted small">{{ project.done_tasks }}/{{ project.total_tasks }} tasks done</span>
+                            </td>
+                            <td><span class="tf-badge tf-badge-{{ project.status }}">{{ project.get_status_display }}</span></td>
+                            <td>
+                                <div class="d-flex align-items-center gap-2">
+                                    <div class="tf-progress flex-grow-1">
+                                        <div class="tf-progress-bar {% if project.progress_percentage == 100 %}complete{% endif %}"
+                                             style="width: {{ project.progress_percentage }}%;"></div>
+                                    </div>
+                                    <span class="small fw-semibold text-nowrap">{{ project.progress_percentage }}%</span>
+                                </div>
+                            </td>
+                            <td class="small text-nowrap {% if project.is_overdue %}tf-text-danger fw-semibold{% else %}tf-text-muted{% endif %}">
+                                {{ project.due_date|date:"M d, Y" }}
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="4" class="text-center py-5 tf-text-muted small">No projects yet. <a href="{% url 'projects:project_create' %}" class="fw-semibold">Create your first project</a></td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="tf-card d-flex flex-column h-100">
+        <div class="tf-card-header">
+            <h3 class="tf-card-title">Task Statistics</h3>
+            <a href="{% url 'tasks:task_board' %}" class="small fw-medium text-nowrap">Open board</a>
+        </div>
+        <div class="tf-card-body d-flex flex-column justify-content-between flex-grow-1">
+            {% if stats.total_tasks > 0 %}
+                <div class="tf-chart-wrap"><canvas id="taskStatsChart"></canvas></div>
+            {% else %}
+                <div class="text-center py-5 tf-text-muted small my-auto">Create tasks to see live analytics.</div>
+            {% endif %}
+            <div class="row g-2 text-center border-top pt-3 mt-auto">
+                <div class="col-4"><div class="fw-bold fs-5">{{ stats.todo_tasks }}</div><div class="tf-text-muted small">To Do</div></div>
+                <div class="col-4 border-start border-end"><div class="fw-bold fs-5 tf-text-indigo">{{ stats.in_progress_tasks }}</div><div class="tf-text-muted small">In Progress</div></div>
+                <div class="col-4"><div class="fw-bold fs-5 tf-text-success">{{ stats.completed_tasks }}</div><div class="tf-text-muted small">Completed</div></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Row 2: Analytics Charts (Monthly Completion Trend + Priority + Project Comparison) -->
+<div class="row g-3 mb-4">
+    <div class="col-lg-5">
+        <div class="tf-card h-100">
+            <div class="tf-card-header">
+                <h3 class="tf-card-title">Monthly Completed Tasks</h3>
+            </div>
+            <div class="tf-card-body">
+                <div style="position: relative; height: 220px;"><canvas id="monthlyTrendChart"></canvas></div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="tf-card h-100">
+            <div class="tf-card-header">
+                <h3 class="tf-card-title">Project Progress Comparison</h3>
+            </div>
+            <div class="tf-card-body">
+                <div style="position: relative; height: 220px;"><canvas id="projectCompareChart"></canvas></div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-3">
+        <div class="tf-card h-100">
+            <div class="tf-card-header">
+                <h3 class="tf-card-title">Priority Distribution</h3>
+            </div>
+            <div class="tf-card-body">
+                <div style="position: relative; height: 220px;"><canvas id="priorityChart"></canvas></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Row 3: Upcoming Deadlines & Recent Activity -->
+<div class="tf-dashboard-row-secondary mb-4">
+    <div class="tf-card d-flex flex-column h-100">
+        <div class="tf-card-header">
+            <h3 class="tf-card-title">Upcoming Deadlines</h3>
+            <a href="{% url 'tasks:calendar' %}" class="small fw-medium text-nowrap">Calendar &rarr;</a>
+        </div>
+        <div class="table-responsive flex-grow-1">
+            <table class="table tf-table">
+                <thead><tr><th>Task</th><th>Project</th><th>Priority</th><th>Due Date</th></tr></thead>
+                <tbody>
+                    {% for task in upcoming_deadlines %}
+                        <tr>
+                            <td><a href="{% url 'tasks:task_detail' task.pk %}" class="fw-medium text-dark">{{ task.title }}</a></td>
+                            <td class="small tf-text-muted">{{ task.project.name }}</td>
+                            <td><span class="tf-badge tf-badge-{{ task.priority }}">{{ task.get_priority_display }}</span></td>
+                            <td class="small text-nowrap {% if task.is_overdue %}tf-text-danger fw-semibold{% elif task.is_due_today %}tf-text-warning fw-semibold{% else %}tf-text-muted{% endif %}">
+                                {{ task.due_date|date:"M d, Y" }}
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="4" class="text-center py-5 tf-text-muted small">All caught up! No pending tasks.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="tf-card d-flex flex-column h-100">
+        <div class="tf-card-header">
+            <h3 class="tf-card-title">Recent Activity</h3>
+        </div>
+        <div class="tf-card-body py-2 flex-grow-1">
+            {% for act in recent_activities %}
+                <div class="tf-activity-item">
+                    <span class="tf-activity-dot"><i class="bi bi-activity"></i></span>
+                    <div>
+                        <div class="small">{{ act.description }}</div>
+                        <div class="tf-text-muted" style="font-size: 0.72rem;">{{ act.created_at|timesince }} ago{% if act.project %} &middot; {{ act.project.name }}{% endif %}</div>
+                    </div>
+                </div>
+            {% empty %}
+                <div class="text-center py-5 tf-text-muted small">Activity will appear here as your team works.</div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+
+<!-- Row 4: Team Productivity & Recently Completed -->
+<div class="row g-3">
+    <div class="col-lg-6">
+        <div class="tf-card h-100">
+            <div class="tf-card-header">
+                <h3 class="tf-card-title">Team Productivity</h3>
+                <a href="{% url 'projects:workload' %}" class="small fw-medium">Full workload &rarr;</a>
+            </div>
+            <div class="table-responsive">
+                <table class="table tf-table">
+                    <thead><tr><th>Member</th><th class="text-center">Assigned</th><th class="text-center">Completed</th></tr></thead>
+                    <tbody>
+                        {% for m in team_productivity %}
+                            <tr>
+                                <td>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="tf-avatar tf-avatar-sm" style="background-color: {{ m|user_avatar_color }};">{{ m|user_initials }}</span>
+                                        <span class="small fw-semibold">{{ m|user_display_name }}</span>
+                                    </div>
+                                </td>
+                                <td class="text-center small">{{ m.assigned_count }}</td>
+                                <td class="text-center small fw-bold tf-text-success">{{ m.completed_count }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="tf-card h-100">
+            <div class="tf-card-header">
+                <h3 class="tf-card-title">Recently Completed Tasks</h3>
+            </div>
+            <div class="list-group list-group-flush">
+                {% for t in recently_completed %}
+                    <a href="{% url 'tasks:task_detail' t.pk %}" class="list-group-item list-group-item-action py-2 px-3 d-flex justify-content-between align-items-center gap-2">
+                        <div class="min-w-0">
+                            <div class="small fw-semibold text-truncate"><i class="bi bi-check-circle-fill tf-text-success me-1"></i>{{ t.title }}</div>
+                            <div class="tf-text-muted" style="font-size: 0.72rem;">{{ t.project.name }}</div>
+                        </div>
+                        <span class="tf-text-muted small text-nowrap">{{ t.completed_at|default:t.updated_at|timesince }} ago</span>
+                    </a>
+                {% empty %}
+                    <div class="p-4 text-center tf-text-muted small">Completed tasks will appear here.</div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+{{ charts_payload|json_script:"charts-data" }}
+<script>
+    const charts = JSON.parse(document.getElementById('charts-data').textContent);
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    const labelColor = isDark ? '#CBD5E1' : '#475569';
+    const gridColor = isDark ? 'rgba(148,163,184,0.12)' : 'rgba(148,163,184,0.22)';
+
+    if (typeof Chart !== 'undefined') {
+        const statusEl = document.getElementById('taskStatsChart');
+        if (statusEl) {
+            new Chart(statusEl, {
+                type: 'doughnut',
+                data: {
+                    labels: charts.status.labels,
+                    datasets: [{ data: charts.status.values, backgroundColor: ['#94A3B8', '#6366F1', '#16A34A'], borderWidth: 2, borderColor: isDark ? '#111827' : '#FFFFFF' }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, cutout: '66%', plugins: { legend: { position: 'bottom', labels: { color: labelColor, usePointStyle: true, padding: 12 } } } }
+            });
+        }
+
+        const monthEl = document.getElementById('monthlyTrendChart');
+        if (monthEl) {
+            new Chart(monthEl, {
+                type: 'line',
+                data: {
+                    labels: charts.monthly.labels,
+                    datasets: [{
+                        label: 'Completed Tasks',
+                        data: charts.monthly.values,
+                        borderColor: '#6366F1',
+                        backgroundColor: 'rgba(99, 102, 241, 0.14)',
+                        fill: true,
+                        tension: 0.35,
+                        pointRadius: 4
+                    }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    scales: {
+                        x: { ticks: { color: labelColor }, grid: { display: false } },
+                        y: { beginAtZero: true, ticks: { stepSize: 1, color: labelColor }, grid: { color: gridColor } }
+                    },
+                    plugins: { legend: { display: false } }
+                }
+            });
+        }
+
+        const projEl = document.getElementById('projectCompareChart');
+        if (projEl) {
+            new Chart(projEl, {
+                type: 'bar',
+                data: {
+                    labels: charts.projects.labels,
+                    datasets: [{ label: 'Progress %', data: charts.projects.values, backgroundColor: '#6366F1', borderRadius: 6 }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true, maintainAspectRatio: false,
+                    scales: {
+                        x: { min: 0, max: 100, ticks: { color: labelColor, callback: v => v + '%' }, grid: { color: gridColor } },
+                        y: { ticks: { color: labelColor }, grid: { display: false } }
+                    },
+                    plugins: { legend: { display: false } }
+                }
+            });
+        }
+
+        const prioEl = document.getElementById('priorityChart');
+        if (prioEl) {
+            new Chart(prioEl, {
+                type: 'doughnut',
+                data: {
+                    labels: charts.priority.labels,
+                    datasets: [{ data: charts.priority.values, backgroundColor: ['#EF4444', '#F59E0B', '#0EA5E9'], borderWidth: 2, borderColor: isDark ? '#111827' : '#FFFFFF' }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, cutout: '62%', plugins: { legend: { position: 'bottom', labels: { color: labelColor, usePointStyle: true, padding: 10 } } } }
+            });
+        }
+    }
+</script>
+{% endblock %}

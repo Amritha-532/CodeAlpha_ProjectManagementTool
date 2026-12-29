@@ -1,0 +1,142 @@
+{% extends 'base.html' %}
+{% load taskflow_tags %}
+
+{% block content %}
+<div class="tf-page-header">
+    <div>
+        <h2 class="tf-page-heading">Team Workload</h2>
+        <p class="tf-page-subtitle">Live task distribution across accessible projects. Counts reflect assigned tasks (not estimated hours).</p>
+    </div>
+    <form method="get" class="tf-page-actions">
+        <select name="project" class="form-select" style="width: auto; min-width: 220px;" onchange="this.form.submit()">
+            <option value="">All Accessible Projects</option>
+            {% for proj in accessible_projects %}
+                <option value="{{ proj.pk }}" {% if selected_project and selected_project.pk == proj.pk %}selected{% endif %}>{{ proj.name }}</option>
+            {% endfor %}
+        </select>
+        <a href="{% url 'projects:export_report' %}?type=workload&format=csv{% if selected_project %}&project={{ selected_project.pk }}{% endif %}" class="btn btn-tf-outline">
+            <i class="bi bi-filetype-csv"></i>Export CSV
+        </a>
+        <a href="{% url 'projects:export_report' %}?type=workload&format=pdf{% if selected_project %}&project={{ selected_project.pk }}{% endif %}" class="btn btn-tf-primary">
+            <i class="bi bi-file-earmark-pdf"></i>Export PDF
+        </a>
+    </form>
+</div>
+
+<!-- Workload Chart -->
+<div class="tf-card mb-4">
+    <div class="tf-card-header">
+        <h3 class="tf-card-title">Task Distribution by Member</h3>
+        <span class="tf-text-muted small">{% if selected_project %}{{ selected_project.name }}{% else %}All accessible projects{% endif %}</span>
+    </div>
+    <div class="tf-card-body">
+        {% if workload_rows %}
+            <div style="position: relative; height: 280px;">
+                <canvas id="workloadChart"></canvas>
+            </div>
+        {% else %}
+            <div class="tf-empty-state py-4">
+                <p class="tf-text-muted mb-0">No team members found in this scope.</p>
+            </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Member Table -->
+<div class="tf-card">
+    <div class="table-responsive">
+        <table class="table tf-table">
+            <thead>
+                <tr>
+                    <th>Member</th>
+                    <th class="text-center">Assigned</th>
+                    <th class="text-center">Completed</th>
+                    <th class="text-center">Pending</th>
+                    <th class="text-center">Overdue</th>
+                    <th style="min-width: 170px;">Completion Rate</th>
+                    <th>Load Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in workload_rows %}
+                    <tr>
+                        <td>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="tf-avatar tf-avatar-sm" style="background-color: {{ row.user|user_avatar_color }};">
+                                    {{ row.user|user_initials }}
+                                </span>
+                                <div>
+                                    <div class="fw-semibold small">{{ row.name }}</div>
+                                    <div class="tf-text-muted" style="font-size: 0.72rem;">@{{ row.user.username }}</div>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="text-center fw-semibold">{{ row.assigned }}</td>
+                        <td class="text-center tf-text-success fw-semibold">{{ row.completed }}</td>
+                        <td class="text-center tf-text-warning fw-semibold">{{ row.pending }}</td>
+                        <td class="text-center {% if row.overdue %}tf-text-danger fw-bold{% else %}tf-text-muted{% endif %}">{{ row.overdue }}</td>
+                        <td>
+                            <div class="d-flex align-items-center gap-2">
+                                <div class="tf-progress flex-grow-1">
+                                    <div class="tf-progress-bar {% if row.completion_pct == 100 %}complete{% endif %}"
+                                         style="width: {{ row.completion_pct }}%;"></div>
+                                </div>
+                                <span class="small fw-semibold">{{ row.completion_pct }}%</span>
+                            </div>
+                        </td>
+                        <td>
+                            {% if row.overdue %}
+                                <span class="tf-badge tf-badge-overdue"><i class="bi bi-exclamation-triangle-fill"></i>Needs Attention</span>
+                            {% elif row.is_high_load %}
+                                <span class="tf-badge tf-badge-on_hold"><i class="bi bi-lightning-fill"></i>High Load</span>
+                            {% else %}
+                                <span class="tf-badge tf-badge-completed"><i class="bi bi-check-circle"></i>Balanced</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="7" class="text-center py-5 tf-text-muted">No members to display.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{% if workload_rows %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+{{ chart_data|json_script:"workload-data" }}
+<script>
+    const wl = JSON.parse(document.getElementById('workload-data').textContent);
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    const textColor = isDark ? '#CBD5E1' : '#475569';
+    const gridColor = isDark ? 'rgba(148,163,184,0.12)' : 'rgba(148,163,184,0.25)';
+    const ctx = document.getElementById('workloadChart');
+    if (ctx && typeof Chart !== 'undefined') {
+        new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: wl.labels,
+                datasets: [
+                    { label: 'Completed', data: wl.completed, backgroundColor: '#16A34A', borderRadius: 4 },
+                    { label: 'Pending (On Track)', data: wl.pending, backgroundColor: '#6366F1', borderRadius: 4 },
+                    { label: 'Overdue', data: wl.overdue, backgroundColor: '#EF4444', borderRadius: 4 },
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    x: { stacked: true, ticks: { color: textColor }, grid: { display: false } },
+                    y: { stacked: true, beginAtZero: true, ticks: { stepSize: 1, color: textColor }, grid: { color: gridColor } }
+                },
+                plugins: {
+                    legend: { position: 'bottom', labels: { color: textColor, usePointStyle: true, padding: 14 } }
+                }
+            }
+        });
+    }
+</script>
+{% endif %}
+{% endblock %}

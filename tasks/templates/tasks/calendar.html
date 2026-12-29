@@ -1,0 +1,59 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="tf-page-header">
+    <div>
+        <h2 class="tf-page-heading">{{ month_name }} {{ year }}</h2>
+        <p class="tf-page-subtitle">{{ month_task_count }} task deadline{{ month_task_count|pluralize }} scheduled this month.</p>
+    </div>
+    <div class="tf-page-actions">
+        <a href="?year={{ prev_year }}&month={{ prev_month }}" class="btn btn-tf-outline" title="Previous Month">
+            <i class="bi bi-chevron-left"></i>
+        </a>
+        <a href="{% url 'tasks:calendar' %}" class="btn btn-tf-outline">Today</a>
+        <a href="?year={{ next_year }}&month={{ next_month }}" class="btn btn-tf-outline" title="Next Month">
+            <i class="bi bi-chevron-right"></i>
+        </a>
+        <a href="{% url 'tasks:task_create' %}" class="btn btn-tf-primary">
+            <i class="bi bi-plus-lg"></i>New Task
+        </a>
+    </div>
+</div>
+
+<!-- Priority Legend -->
+<div class="d-flex flex-wrap gap-3 small text-muted mb-3">
+    <span class="d-inline-flex align-items-center gap-1"><span class="tf-col-dot" style="background: var(--tf-danger);"></span>High Priority</span>
+    <span class="d-inline-flex align-items-center gap-1"><span class="tf-col-dot" style="background: var(--tf-warning);"></span>Medium Priority</span>
+    <span class="d-inline-flex align-items-center gap-1"><span class="tf-col-dot" style="background: var(--tf-info);"></span>Low Priority</span>
+    <span class="d-inline-flex align-items-center gap-1"><span class="tf-col-dot" style="background: var(--tf-success);"></span>Completed</span>
+</div>
+
+<div class="tf-card overflow-hidden">
+    <div class="table-responsive">
+        <div class="tf-calendar-grid" style="min-width: 680px;">
+            <div class="tf-calendar-weekday">Sun</div>
+            <div class="tf-calendar-weekday">Mon</div>
+            <div class="tf-calendar-weekday">Tue</div>
+            <div class="tf-calendar-weekday">Wed</div>
+            <div class="tf-calendar-weekday">Thu</div>
+            <div class="tf-calendar-weekday">Fri</div>
+            <div class="tf-calendar-weekday">Sat</div>
+
+            {% for week in weeks %}
+                {% for cell in week %}
+                    <div class="tf-calendar-cell {% if not cell.in_month %}other-month{% endif %} {% if cell.is_today %}today{% endif %}">
+                        <div class="tf-calendar-day">{{ cell.day }}</div>
+                        {% for task in cell.tasks %}
+                            <a href="{% url 'tasks:task_detail' task.pk %}"
+                               class="tf-calendar-event priority-{{ task.priority }} {% if task.status == 'completed' %}is-completed{% endif %}"
+                               title="{{ task.title }} — {{ task.project.name }} ({{ task.get_priority_display }})">
+                                {{ task.title }}
+                            </a>
+                        {% endfor %}
+                    </div>
+                {% endfor %}
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endblock %}

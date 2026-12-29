@@ -1,0 +1,75 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="tf-page-header">
+    <div>
+        <h2 class="tf-page-heading">Notifications</h2>
+        <p class="tf-page-subtitle">Updates on task assignments, deadlines, comments, and projects.</p>
+    </div>
+    <div class="tf-page-actions">
+        <div class="btn-group">
+            <a href="{% url 'projects:notifications' %}?filter=all"
+               class="btn btn-tf-outline {% if filter_type == 'all' %}active{% endif %}">All</a>
+            <a href="{% url 'projects:notifications' %}?filter=unread"
+               class="btn btn-tf-outline {% if filter_type == 'unread' %}active{% endif %}">Unread</a>
+        </div>
+        {% if unread_notification_count %}
+            <form method="post" action="{% url 'projects:notifications_mark_all_read' %}" class="m-0">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-tf-primary">
+                    <i class="bi bi-check2-all"></i>Mark all read
+                </button>
+            </form>
+        {% endif %}
+    </div>
+</div>
+
+<div class="tf-card overflow-hidden">
+    {% for notif in notifications %}
+        <div class="tf-notif-item {% if not notif.is_read %}unread{% endif %}">
+            <span class="tf-activity-dot"
+                  style="{% if notif.notification_type == 'deadline_approaching' %}background: var(--tf-warning-soft); color: var(--tf-warning);{% elif notif.notification_type == 'task_assigned' %}background: var(--tf-indigo-soft); color: var(--tf-indigo);{% elif notif.notification_type == 'comment_added' %}background: var(--tf-info-soft); color: var(--tf-info);{% endif %}">
+                {% if notif.notification_type == 'deadline_approaching' %}
+                    <i class="bi bi-alarm"></i>
+                {% elif notif.notification_type == 'task_assigned' %}
+                    <i class="bi bi-person-check"></i>
+                {% elif notif.notification_type == 'comment_added' %}
+                    <i class="bi bi-chat-dots"></i>
+                {% elif notif.notification_type == 'member_added' %}
+                    <i class="bi bi-people"></i>
+                {% else %}
+                    <i class="bi bi-bell"></i>
+                {% endif %}
+            </span>
+            <div class="flex-grow-1 min-w-0">
+                <div class="small {% if not notif.is_read %}fw-semibold{% endif %}">
+                    {{ notif.message }}
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-3 mt-1">
+                    <span class="text-muted" style="font-size: 0.75rem;">
+                        {{ notif.created_at|timesince }} ago
+                    </span>
+                    {% if notif.related_task %}
+                        <a href="{% url 'tasks:task_detail' notif.related_task.pk %}" class="small fw-medium">View Task</a>
+                    {% elif notif.related_project %}
+                        <a href="{% url 'projects:project_detail' notif.related_project.pk %}" class="small fw-medium">View Project</a>
+                    {% endif %}
+                </div>
+            </div>
+            {% if not notif.is_read %}
+                <form method="post" action="{% url 'projects:notification_mark_read' notif.pk %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                    <button type="submit" class="btn btn-sm btn-tf-outline py-1 px-2">Mark read</button>
+                </form>
+            {% endif %}
+        </div>
+    {% empty %}
+        <div class="tf-empty-state">
+            <div class="tf-empty-icon"><i class="bi bi-bell-slash"></i></div>
+            <h5 class="fw-bold">No notifications</h5>
+            <p class="text-muted small mb-0">You're all caught up! Updates will appear here automatically.</p>
+        </div>
+    {% endfor %}
+</div>
+{% endblock %}

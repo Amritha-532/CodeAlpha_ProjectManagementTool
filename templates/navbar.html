@@ -1,0 +1,109 @@
+{% load taskflow_tags %}
+<header class="tf-navbar">
+    <div class="tf-navbar-left">
+        <button class="tf-icon-btn d-lg-none" id="tfSidebarToggle" type="button" aria-label="Toggle navigation">
+            <i class="bi bi-list fs-5"></i>
+        </button>
+        <h1 class="tf-page-title">{{ page_title|default:"TaskFlow" }}</h1>
+    </div>
+
+    <div class="tf-navbar-right">
+        {% if active_user_timer %}
+            <a href="{% url 'tasks:task_detail' active_user_timer.task.pk %}" class="tf-timer-pill d-none d-xl-inline-flex"
+               title="Active timer on {{ active_user_timer.task.title }}">
+                <span class="tf-timer-dot"></span>
+                <span data-live-timer
+                      data-elapsed="{{ active_user_timer.effective_duration_seconds }}"
+                      data-paused="{{ active_user_timer.is_paused|yesno:'true,false' }}">00:00</span>
+            </a>
+        {% endif %}
+
+        <form method="get" action="{% url 'projects:search' %}" class="tf-search-form d-none d-md-block">
+            <i class="bi bi-search"></i>
+            <input type="search" name="q" value="{{ request.GET.q|default:'' }}"
+                   class="form-control" placeholder="Search...">
+        </form>
+
+        <a href="{% url 'projects:search' %}" class="tf-icon-btn d-md-none" aria-label="Search">
+            <i class="bi bi-search"></i>
+        </a>
+
+        <!-- Dark / Light Theme Toggle -->
+        <button class="tf-icon-btn" id="tfThemeToggle" type="button"
+                data-url="{% url 'accounts:toggle_theme' %}"
+                title="Switch light / dark theme" aria-label="Toggle theme">
+            <i class="bi {% if user_theme == 'dark' %}bi-sun{% else %}bi-moon-stars{% endif %}"></i>
+        </button>
+
+        <!-- Notifications Dropdown -->
+        <div class="dropdown">
+            <button class="tf-icon-btn" type="button"
+                    data-bs-toggle="dropdown" aria-expanded="false" aria-label="Notifications">
+                <i class="bi bi-bell"></i>
+                {% if unread_notification_count %}
+                    <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger"
+                          style="font-size: 0.62rem;">
+                        {{ unread_notification_count }}
+                    </span>
+                {% endif %}
+            </button>
+            <div class="dropdown-menu dropdown-menu-end shadow border-0 p-0 mt-2" style="width: 320px; border-radius: 12px;">
+                <div class="px-3 py-2 border-bottom d-flex justify-content-between align-items-center">
+                    <span class="fw-semibold small">Notifications</span>
+                    <a href="{% url 'projects:notifications' %}" class="small">View all</a>
+                </div>
+                <div style="max-height: 280px; overflow-y: auto;">
+                    {% for notif in navbar_notifications %}
+                        <div class="px-3 py-2 border-bottom {% if not notif.is_read %}bg-light{% endif %}">
+                            <div class="small {% if not notif.is_read %}fw-semibold{% endif %}">
+                                {{ notif.message }}
+                            </div>
+                            <div class="tf-text-muted" style="font-size: 0.72rem;">
+                                {{ notif.created_at|timesince }} ago
+                            </div>
+                        </div>
+                    {% empty %}
+                        <div class="px-3 py-4 text-center tf-text-muted small">
+                            No notifications yet.
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <!-- User Dropdown -->
+        <div class="dropdown">
+            <button class="tf-user-trigger" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                <span class="tf-avatar" style="background-color: {{ request.user|user_avatar_color }};">
+                    {{ request.user|user_initials }}
+                </span>
+                <span class="tf-user-meta">
+                    <span class="tf-user-name">{{ request.user|user_display_name }}</span>
+                    <span class="tf-user-role">{{ current_user_profile.job_title|default:"Team Member" }}</span>
+                </span>
+                <i class="bi bi-chevron-down small tf-text-muted d-none d-sm-inline"></i>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end shadow border-0 mt-2" style="border-radius: 10px; min-width: 190px;">
+                <li>
+                    <a class="dropdown-item py-2" href="{% url 'accounts:profile' %}">
+                        <i class="bi bi-person me-2 tf-text-muted"></i>My Profile
+                    </a>
+                </li>
+                <li>
+                    <a class="dropdown-item py-2" href="{% url 'accounts:settings' %}">
+                        <i class="bi bi-gear me-2 tf-text-muted"></i>Settings
+                    </a>
+                </li>
+                <li><hr class="dropdown-divider"></li>
+                <li>
+                    <form method="post" action="{% url 'accounts:logout' %}" class="m-0">
+                        {% csrf_token %}
+                        <button type="submit" class="dropdown-item py-2 text-danger">
+                            <i class="bi bi-box-arrow-right me-2"></i>Logout
+                        </button>
+                    </form>
+                </li>
+            </ul>
+        </div>
+    </div>
+</header>

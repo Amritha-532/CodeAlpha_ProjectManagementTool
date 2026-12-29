@@ -1,0 +1,114 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="tf-page-header">
+    <div>
+        <h2 class="tf-page-heading">Kanban Task Board</h2>
+        <p class="tf-page-subtitle">Drag tasks across columns or use the dropdown on each card to update status.</p>
+    </div>
+    <div class="tf-page-actions">
+        <a href="{% url 'tasks:task_list' %}" class="btn btn-tf-outline">
+            <i class="bi bi-list-ul"></i>List View
+        </a>
+        <a href="{% url 'tasks:task_create' %}{% if selected_project %}?project={{ selected_project.pk }}&{% else %}?{% endif %}next={{ request.get_full_path|urlencode }}"
+           class="btn btn-tf-primary">
+            <i class="bi bi-plus-lg"></i>Add Task
+        </a>
+    </div>
+</div>
+
+<!-- Board Filters -->
+<div class="tf-card tf-card-body mb-4">
+    <form method="get" class="row g-2 align-items-center">
+        <div class="col-md-4">
+            <input type="search" name="q" value="{{ search_query }}" class="form-control" placeholder="Search tasks...">
+        </div>
+        <div class="col-sm-5 col-md-4">
+            <select name="project" class="form-select">
+                <option value="">All Accessible Projects</option>
+                {% for proj in accessible_projects %}
+                    <option value="{{ proj.pk }}" {% if selected_project and selected_project.pk == proj.pk %}selected{% endif %}>
+                        {{ proj.name }}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-sm-4 col-md-2">
+            <select name="priority" class="form-select">
+                <option value="">All Priorities</option>
+                {% for val, label in priority_choices %}
+                    <option value="{{ val }}" {% if priority_filter == val %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-sm-3 col-md-2">
+            <button type="submit" class="btn btn-tf-outline w-100">Filter</button>
+        </div>
+    </form>
+</div>
+
+<!-- 3-Column Kanban Board -->
+<div class="tf-kanban-scroll">
+<div class="tf-kanban-grid" data-kanban-board>
+    <!-- TO DO -->
+    <div class="tf-kanban-col" data-status="todo">
+        <div class="tf-kanban-col-header">
+            <span class="tf-kanban-col-title">
+                <span class="tf-col-dot" style="background: #64748B;"></span>
+                To Do
+                <span class="badge rounded-pill bg-white text-dark border ms-1" data-col-count>{{ todo_tasks.count }}</span>
+            </span>
+            <a href="{% url 'tasks:task_create' %}?status=todo{% if selected_project %}&project={{ selected_project.pk }}{% endif %}&next={{ request.get_full_path|urlencode }}"
+               class="text-muted" title="Add Task to To Do"><i class="bi bi-plus-lg"></i></a>
+        </div>
+        <div class="tf-kanban-list">
+            {% for task in todo_tasks %}
+                {% include 'includes/task_card.html' with task=task show_project=True %}
+            {% empty %}
+                <div class="tf-kanban-empty text-center text-muted small py-4">No tasks to do</div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- IN PROGRESS -->
+    <div class="tf-kanban-col" data-status="in_progress">
+        <div class="tf-kanban-col-header">
+            <span class="tf-kanban-col-title">
+                <span class="tf-col-dot" style="background: #6366F1;"></span>
+                In Progress
+                <span class="badge rounded-pill bg-white text-dark border ms-1" data-col-count>{{ in_progress_tasks.count }}</span>
+            </span>
+            <a href="{% url 'tasks:task_create' %}?status=in_progress{% if selected_project %}&project={{ selected_project.pk }}{% endif %}&next={{ request.get_full_path|urlencode }}"
+               class="text-muted" title="Add Task to In Progress"><i class="bi bi-plus-lg"></i></a>
+        </div>
+        <div class="tf-kanban-list">
+            {% for task in in_progress_tasks %}
+                {% include 'includes/task_card.html' with task=task show_project=True %}
+            {% empty %}
+                <div class="tf-kanban-empty text-center text-muted small py-4">No tasks in progress</div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- COMPLETED -->
+    <div class="tf-kanban-col" data-status="completed">
+        <div class="tf-kanban-col-header">
+            <span class="tf-kanban-col-title">
+                <span class="tf-col-dot" style="background: #16A34A;"></span>
+                Completed
+                <span class="badge rounded-pill bg-white text-dark border ms-1" data-col-count>{{ completed_tasks.count }}</span>
+            </span>
+            <a href="{% url 'tasks:task_create' %}?status=completed{% if selected_project %}&project={{ selected_project.pk }}{% endif %}&next={{ request.get_full_path|urlencode }}"
+               class="text-muted" title="Add Task to Completed"><i class="bi bi-plus-lg"></i></a>
+        </div>
+        <div class="tf-kanban-list">
+            {% for task in completed_tasks %}
+                {% include 'includes/task_card.html' with task=task show_project=True %}
+            {% empty %}
+                <div class="tf-kanban-empty text-center text-muted small py-4">No completed tasks yet</div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+</div>
+{% endblock %}
