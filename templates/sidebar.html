@@ -69,6 +69,14 @@
     </nav>
 
     <div class="tf-sidebar-footer">
+        {% if request.user.is_superuser %}
+            <div class="tf-nav-label pt-1">Administration</div>
+            <a href="{% url 'platform_admin:overview' %}"
+               class="tf-nav-link {% if request.resolver_match.app_name == 'platform_admin' %}active{% endif %}">
+                <i class="bi bi-shield-lock"></i>
+                <span>Platform Admin</span>
+            </a>
+        {% endif %}
         <div class="tf-nav-label pt-1">Account</div>
         <a href="{% url 'accounts:settings' %}"
            class="tf-nav-link {% if request.resolver_match.url_name == 'settings' or request.resolver_match.url_name == 'profile' %}active{% endif %}">

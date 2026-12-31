@@ -1,0 +1,241 @@
+{% extends 'platform_admin/base.html' %}
+{% load taskflow_tags admin_tags %}
+
+{% block breadcrumb %}Projects{% endblock %}
+
+{% block topbar_search %}
+    <form method="get" action="{% url 'platform_admin:projects' %}" class="pa-search d-none d-md-block">
+        <i class="bi bi-search"></i>
+        <input type="search" name="q" value="{{ filters.q }}"
+               class="form-control" placeholder="Search projects..." aria-label="Search projects">
+    </form>
+{% endblock %}
+
+{% block content %}
+<div class="pa-page-header">
+    <div>
+        <h2 class="pa-page-heading">Project Management</h2>
+        <p class="pa-page-sub">Oversee workspace projects, ownership, team sizes, completion progress, and deadlines.</p>
+    </div>
+    <div class="pa-actions">
+        <a href="{% url 'platform_admin:projects_export' %}?{% admin_qs page=None %}" class="btn-pa-primary">
+            <i class="bi bi-filetype-csv"></i>Export CSV
+        </a>
+    </div>
+</div>
+
+<!-- 4 KPI Summary Cards -->
+<div class="pa-kpi-grid">
+    <div class="pa-kpi-card">
+        <div class="pa-kpi-top">
+            <span class="pa-kpi-label">Total Projects</span>
+            <span class="pa-kpi-icon indigo"><i class="bi bi-folder2-open"></i></span>
+        </div>
+        <div class="pa-kpi-value">{{ summary.total }}</div>
+        <div class="pa-kpi-meta"><span>All registered projects</span></div>
+    </div>
+
+    <div class="pa-kpi-card">
+        <div class="pa-kpi-top">
+            <span class="pa-kpi-label">Active Projects</span>
+            <span class="pa-kpi-icon info"><i class="bi bi-lightning-charge"></i></span>
+        </div>
+        <div class="pa-kpi-value">{{ summary.active }}</div>
+        <div class="pa-kpi-meta"><span class="pa-badge info">In Progress</span><span>Currently active</span></div>
+    </div>
+
+    <div class="pa-kpi-card">
+        <div class="pa-kpi-top">
+            <span class="pa-kpi-label">Completed Projects</span>
+            <span class="pa-kpi-icon success"><i class="bi bi-check-circle"></i></span>
+        </div>
+        <div class="pa-kpi-value">{{ summary.completed }}</div>
+        <div class="pa-kpi-meta"><span class="pa-badge success">Delivered</span><span>Marked completed</span></div>
+    </div>
+
+    <div class="pa-kpi-card">
+        <div class="pa-kpi-top">
+            <span class="pa-kpi-label">Overdue Projects</span>
+            <span class="pa-kpi-icon {% if summary.overdue %}danger{% else %}neutral{% endif %}"><i class="bi bi-exclamation-triangle"></i></span>
+        </div>
+        <div class="pa-kpi-value">{{ summary.overdue }}</div>
+        <div class="pa-kpi-meta">
+            {% if summary.overdue %}
+                <span class="pa-badge danger">Past deadline</span><span>Incomplete projects</span>
+            {% else %}
+                <span class="pa-badge success">On track</span><span>None overdue</span>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Search & Filter Bar -->
+<div class="pa-card mb-4">
+    <div class="pa-card-body">
+        <form method="get" class="pa-filter-bar">
+            <div class="pa-filter-search">
+                <i class="bi bi-search"></i>
+                <input type="search" name="q" value="{{ filters.q }}" class="form-control"
+                       placeholder="Search by project name or description..." aria-label="Search projects">
+            </div>
+
+            <select name="status" class="form-select" aria-label="Filter by status">
+                <option value="">All Statuses</option>
+                {% for val, label in status_choices %}
+                    <option value="{{ val }}" {% if filters.status == val %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+
+            <select name="owner" class="form-select" aria-label="Filter by owner">
+                <option value="">All Owners</option>
+                {% for owner in owners %}
+                    <option value="{{ owner.pk }}" {% if filters.owner == owner.pk|stringformat:"s" %}selected{% endif %}>
+                        {{ owner|user_display_name }}
+                    </option>
+                {% endfor %}
+            </select>
+
+            <select name="sort" class="form-select" aria-label="Sort projects">
+                <option value="created_desc" {% if filters.sort == 'created_desc' %}selected{% endif %}>Newest Created</option>
+                <option value="created_asc" {% if filters.sort == 'created_asc' %}selected{% endif %}>Oldest Created</option>
+                <option value="deadline_asc" {% if filters.sort == 'deadline_asc' %}selected{% endif %}>Deadline (Soonest)</option>
+                <option value="deadline_desc" {% if filters.sort == 'deadline_desc' %}selected{% endif %}>Deadline (Latest)</option>
+                <option value="progress_desc" {% if filters.sort == 'progress_desc' %}selected{% endif %}>Progress (High–Low)</option>
+                <option value="progress_asc" {% if filters.sort == 'progress_asc' %}selected{% endif %}>Progress (Low–High)</option>
+            </select>
+
+            <div class="d-flex gap-2">
+                <button type="submit" class="btn-pa-primary">Apply</button>
+                {% if filters.has_active %}
+                    <a href="{% url 'platform_admin:projects' %}" class="btn-pa-outline">Clear</a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Project Directory Table -->
+<div class="pa-card overflow-hidden">
+    <div class="pa-card-header">
+        <div>
+            <h3 class="pa-card-title">Project Directory</h3>
+            <p class="pa-card-sub">
+                Showing {{ page_obj.object_list|length }} of {{ filtered_count }} matching project{{ filtered_count|pluralize }}
+            </p>
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table pa-table">
+            <thead>
+                <tr>
+                    <th>Project</th>
+                    <th>Owner</th>
+                    <th class="text-center">Team</th>
+                    <th class="text-center">Tasks</th>
+                    <th style="min-width: 145px;">Progress</th>
+                    <th>Status</th>
+                    <th>Start Date</th>
+                    <th>Deadline</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for proj in page_obj %}
+                    <tr>
+                        <td>
+                            <a href="{% url 'platform_admin:project_detail' proj.pk %}" class="fw-semibold d-block" style="color: var(--pa-text);">
+                                {{ proj.name }}
+                            </a>
+                            <span style="font-size: 0.72rem; color: var(--pa-muted);">
+                                {{ proj.description|default:"No description"|truncatewords:8 }}
+                            </span>
+                        </td>
+                        <td>
+                            <div class="pa-table-user">
+                                <span class="pa-avatar" style="width: 28px; height: 28px; font-size: 0.68rem; background-color: {{ proj.owner|user_avatar_color }};">
+                                    {{ proj.owner|user_initials }}
+                                </span>
+                                <a href="{% url 'platform_admin:user_detail' proj.owner.pk %}" class="small fw-medium text-nowrap" style="color: var(--pa-text);">
+                                    {{ proj.owner|user_display_name }}
+                                </a>
+                            </div>
+                        </td>
+                        <td class="text-center fw-medium">{{ proj.team_count }}</td>
+                        <td class="text-center text-nowrap small">
+                            <strong>{{ proj.completed_tasks }}</strong><span style="color: var(--pa-muted);">/{{ proj.total_tasks }}</span>
+                        </td>
+                        <td>
+                            <div class="d-flex align-items-center gap-2">
+                                <div class="pa-progress flex-grow-1">
+                                    <div class="pa-progress-bar {% if proj.progress_display == 100 %}complete{% endif %}"
+                                         style="width: {{ proj.progress_display }}%;"></div>
+                                </div>
+                                <span class="small fw-semibold">{{ proj.progress_display }}%</span>
+                            </div>
+                        </td>
+                        <td>
+                            {% if proj.status == 'completed' %}
+                                <span class="pa-badge success">Completed</span>
+                            {% elif proj.status == 'active' %}
+                                <span class="pa-badge indigo">Active</span>
+                            {% elif proj.status == 'on_hold' %}
+                                <span class="pa-badge warning">On Hold</span>
+                            {% else %}
+                                <span class="pa-badge info">Planned</span>
+                            {% endif %}
+                        </td>
+                        <td class="small text-nowrap" style="color: var(--pa-muted);">{{ proj.start_date|date:"M d, Y" }}</td>
+                        <td class="small text-nowrap">
+                            <span class="{% if proj.is_overdue_flag %}fw-semibold{% endif %}"
+                                  style="color: {% if proj.is_overdue_flag %}var(--pa-danger){% else %}var(--pa-muted){% endif %};">
+                                {{ proj.due_date|date:"M d, Y" }}
+                            </span>
+                            {% if proj.is_overdue_flag %}
+                                <span class="pa-badge danger ms-1" style="font-size: 0.65rem;">Overdue</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end text-nowrap">
+                            <a href="{% url 'platform_admin:project_detail' proj.pk %}" class="btn-pa-outline btn-sm py-1 px-2">
+                                <i class="bi bi-eye"></i>View
+                            </a>
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="9" class="text-center py-5" style="color: var(--pa-muted);">
+                            <i class="bi bi-folder2-open fs-2 d-block mb-2 opacity-50"></i>
+                            <div class="fw-semibold mb-1">No projects match your filters</div>
+                            <div class="small">Try adjusting your search or clearing active filters.</div>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% if page_obj.has_other_pages %}
+        <div class="pa-pagination">
+            <div class="small" style="color: var(--pa-muted);">
+                Page <strong>{{ page_obj.number }}</strong> of <strong>{{ page_obj.paginator.num_pages }}</strong>
+                &middot; {{ filtered_count }} project{{ filtered_count|pluralize }}
+            </div>
+            <nav aria-label="Project list pagination">
+                <ul class="pagination pagination-sm mb-0">
+                    {% if page_obj.has_previous %}
+                        <li class="page-item">
+                            <a class="page-link" href="?{% admin_qs page=page_obj.previous_page_number %}">Previous</a>
+                        </li>
+                    {% endif %}
+                    <li class="page-item active"><span class="page-link">{{ page_obj.number }}</span></li>
+                    {% if page_obj.has_next %}
+                        <li class="page-item">
+                            <a class="page-link" href="?{% admin_qs page=page_obj.next_page_number %}">Next</a>
+                        </li>
+                    {% endif %}
+                </ul>
+            </nav>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}

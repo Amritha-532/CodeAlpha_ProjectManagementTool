@@ -1,0 +1,377 @@
+{% extends 'platform_admin/base.html' %}
+{% load taskflow_tags admin_tags %}
+
+{% block content %}
+<!-- Header & Date-Range Controls -->
+<div class="pa-page-header">
+    <div>
+        <h2 class="pa-page-heading">Welcome back, {{ request.user|user_display_name }}</h2>
+        <p class="pa-page-sub">
+            <i class="bi bi-calendar3 me-1"></i>{{ today|date:"l, F d, Y" }}
+            &middot; Showing metrics for <strong>{{ date_range.label }}</strong>
+        </p>
+    </div>
+    <form method="get" class="pa-actions">
+        <select name="range" class="form-select" style="width: auto; min-width: 155px;" onchange="this.form.submit()" aria-label="Analytics date range">
+            <option value="all" {% if date_range.key == 'all' %}selected{% endif %}>All Time</option>
+            <option value="7d" {% if date_range.key == '7d' %}selected{% endif %}>Last 7 Days</option>
+            <option value="30d" {% if date_range.key == '30d' %}selected{% endif %}>Last 30 Days</option>
+            <option value="90d" {% if date_range.key == '90d' %}selected{% endif %}>Last 90 Days</option>
+            <option value="6m" {% if date_range.key == '6m' %}selected{% endif %}>Last 6 Months</option>
+        </select>
+        <a href="{% url 'platform_admin:overview' %}" class="btn-pa-outline" title="Reset filters">
+            <i class="bi bi-arrow-clockwise"></i>Reset
+        </a>
+    </form>
+</div>
+
+<!-- 4 Primary KPI Cards -->
+<div class="pa-kpi-grid">
+    <div class="pa-kpi-card">
+        <div class="pa-kpi-top">
+            <span class="pa-kpi-label">Total Users</span>
+            <span class="pa-kpi-icon indigo"><i class="bi bi-people"></i></span>
+        </div>
+        <div class="pa-kpi-value">{{ kpis.total_users }}</div>
+        <div class="pa-kpi-meta">
+            {% if kpis.new_users_in_range is not None %}
+                <span class="pa-badge indigo">+{{ kpis.new_users_in_range }} joined</span>
+                <span>in selected range</span>
+            {% else %}
+                <span>{{ kpis.staff_count }} staff &middot; {{ kpis.superuser_count }} superuser{{ kpis.superuser_count|pluralize }}</span>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="pa-kpi-card">
+        <div class="pa-kpi-top">
+            <span class="pa-kpi-label">Active Users</span>
+            <span class="pa-kpi-icon success"><i class="bi bi-person-check"></i></span>
+        </div>
+        <div class="pa-kpi-value">{{ kpis.active_users }}</div>
+        <div class="pa-kpi-meta">
+            <span class="pa-badge success">{{ kpis.active_pct }}% active</span>
+            <span>of total accounts</span>
+        </div>
+    </div>
+
+    <div class="pa-kpi-card">
+        <div class="pa-kpi-top">
+            <span class="pa-kpi-label">Total Projects</span>
+            <span class="pa-kpi-icon info"><i class="bi bi-folder2-open"></i></span>
+        </div>
+        <div class="pa-kpi-value">{{ kpis.total_projects }}</div>
+        <div class="pa-kpi-meta">
+            <span>{{ kpis.active_projects }} active &middot; {{ kpis.completed_projects }} completed</span>
+        </div>
+    </div>
+
+    <div class="pa-kpi-card">
+        <div class="pa-kpi-top">
+            <span class="pa-kpi-label">Total Tasks</span>
+            <span class="pa-kpi-icon warning"><i class="bi bi-check2-square"></i></span>
+        </div>
+        <div class="pa-kpi-value">{{ kpis.total_tasks }}</div>
+        <div class="pa-kpi-meta">
+            <span class="pa-badge {% if kpis.overdue_tasks %}danger{% else %}success{% endif %}">
+                {% if kpis.overdue_tasks %}{{ kpis.overdue_tasks }} overdue{% else %}{{ kpis.task_completion_pct }}% done{% endif %}
+            </span>
+            <span>{{ kpis.completed_tasks }} completed</span>
+        </div>
+    </div>
+</div>
+
+<!-- Charts Row 1: User Registrations (Line) + Project Status (Doughnut) -->
+<div class="pa-charts-row">
+    <div class="pa-card d-flex flex-column">
+        <div class="pa-card-header">
+            <div>
+                <h3 class="pa-card-title">User Registration Trends</h3>
+                <p class="pa-card-sub">Monthly new accounts over the last 6 months</p>
+            </div>
+        </div>
+        <div class="pa-card-body flex-grow-1">
+            <div class="pa-chart-box">
+                <canvas id="paRegistrationsChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <div class="pa-card d-flex flex-column">
+        <div class="pa-card-header">
+            <div>
+                <h3 class="pa-card-title">Project Status Distribution</h3>
+                <p class="pa-card-sub">{{ date_range.label }}</p>
+            </div>
+        </div>
+        <div class="pa-card-body flex-grow-1 d-flex align-items-center">
+            <div class="pa-chart-box">
+                <canvas id="paProjectStatusChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Charts Row 2: Task Status Distribution (Bar) -->
+<div class="pa-card mb-4">
+    <div class="pa-card-header">
+        <div>
+            <h3 class="pa-card-title">Task Status Distribution</h3>
+            <p class="pa-card-sub">Breakdown across To Do, In Progress, Completed, and Overdue tasks</p>
+        </div>
+        <a href="{% url 'platform_admin:tasks' %}" class="btn-pa-outline btn-sm">
+            View Tasks &amp; Analytics <i class="bi bi-arrow-right"></i>
+        </a>
+    </div>
+    <div class="pa-card-body">
+        <div class="pa-chart-box pa-chart-box--bar">
+            <canvas id="paTaskStatusChart"></canvas>
+        </div>
+    </div>
+</div>
+
+<!-- Bottom Row: Quick Shortcuts + Recent Platform Activity -->
+<div class="pa-bottom-row">
+    <div class="pa-card">
+        <div class="pa-card-header">
+            <div>
+                <h3 class="pa-card-title">Quick Shortcuts</h3>
+                <p class="pa-card-sub">Jump directly to management sections</p>
+            </div>
+        </div>
+        <div class="pa-card-body">
+            <div class="pa-shortcut-grid">
+                <a href="{% url 'platform_admin:users' %}" class="pa-shortcut-tile">
+                    <span class="pa-kpi-icon indigo"><i class="bi bi-people"></i></span>
+                    <div class="min-w-0">
+                        <div class="fw-semibold small">User Management</div>
+                        <div class="text-truncate" style="font-size: 0.72rem; color: var(--pa-muted);">Accounts &amp; statuses</div>
+                    </div>
+                </a>
+                <a href="{% url 'platform_admin:projects' %}" class="pa-shortcut-tile">
+                    <span class="pa-kpi-icon info"><i class="bi bi-folder2-open"></i></span>
+                    <div class="min-w-0">
+                        <div class="fw-semibold small">Projects</div>
+                        <div class="text-truncate" style="font-size: 0.72rem; color: var(--pa-muted);">Owners &amp; progress</div>
+                    </div>
+                </a>
+                <a href="{% url 'platform_admin:tasks' %}" class="pa-shortcut-tile">
+                    <span class="pa-kpi-icon warning"><i class="bi bi-bar-chart-line"></i></span>
+                    <div class="min-w-0">
+                        <div class="fw-semibold small">Tasks &amp; Analytics</div>
+                        <div class="text-truncate" style="font-size: 0.72rem; color: var(--pa-muted);">Priorities &amp; hours</div>
+                    </div>
+                </a>
+                <a href="{% url 'platform_admin:activity' %}" class="pa-shortcut-tile">
+                    <span class="pa-kpi-icon success"><i class="bi bi-journal-text"></i></span>
+                    <div class="min-w-0">
+                        <div class="fw-semibold small">Activity Logs</div>
+                        <div class="text-truncate" style="font-size: 0.72rem; color: var(--pa-muted);">Audit trail &amp; filters</div>
+                    </div>
+                </a>
+                <a href="{% url 'platform_admin:settings' %}" class="pa-shortcut-tile">
+                    <span class="pa-kpi-icon neutral"><i class="bi bi-sliders"></i></span>
+                    <div class="min-w-0">
+                        <div class="fw-semibold small">Platform Settings</div>
+                        <div class="text-truncate" style="font-size: 0.72rem; color: var(--pa-muted);">Quotas &amp; config</div>
+                    </div>
+                </a>
+                <a href="/admin/" class="pa-shortcut-tile">
+                    <span class="pa-kpi-icon danger"><i class="bi bi-database-gear"></i></span>
+                    <div class="min-w-0">
+                        <div class="fw-semibold small">Django Admin</div>
+                        <div class="text-truncate" style="font-size: 0.72rem; color: var(--pa-muted);">Raw model admin</div>
+                    </div>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="pa-card">
+        <div class="pa-card-header">
+            <div>
+                <h3 class="pa-card-title">Recent Platform Activity</h3>
+                <p class="pa-card-sub">Latest recorded events across users and admins</p>
+            </div>
+            <a href="{% url 'platform_admin:activity' %}" class="small fw-medium">View all &rarr;</a>
+        </div>
+        <div class="pa-card-body py-2">
+            {% for act in recent_activities %}
+                {% with meta=act.action|admin_action_meta %}
+                    <div class="pa-timeline-item">
+                        <span class="pa-timeline-dot {{ meta.tone }}">
+                            <i class="bi {{ meta.icon }}"></i>
+                        </span>
+                        <div class="min-w-0 flex-grow-1">
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
+                                <span class="pa-badge {{ meta.tone }}">{{ act.action|admin_action_label }}</span>
+                                <span class="pa-timeline-time" title="{{ act.created_at|date:'M d, Y H:i' }}">
+                                    <i class="bi bi-clock me-1"></i>{{ act.created_at|timesince }} ago
+                                </span>
+                            </div>
+                            <div class="pa-timeline-desc">{{ act.description }}</div>
+                        </div>
+                    </div>
+                {% endwith %}
+            {% empty %}
+                <div class="text-center py-5" style="color: var(--pa-muted);">
+                    <i class="bi bi-activity fs-2 d-block mb-2 opacity-50"></i>
+                    <div class="small">No activity recorded in this date range.</div>
+                </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script>
+    const paChartsData = {{ charts_payload|safe }};
+    const paChartInstances = [];
+
+    window.paRenderCharts = function () {
+        if (typeof Chart === 'undefined') return;
+        paChartInstances.forEach((inst) => inst.destroy());
+        paChartInstances.length = 0;
+
+        const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        const textColor = isDark ? '#CBD5E1' : '#475569';
+        const gridColor = isDark ? 'rgba(148, 163, 184, 0.14)' : 'rgba(148, 163, 184, 0.22)';
+        const borderColor = isDark ? '#111827' : '#FFFFFF';
+        const tooltipBg = isDark ? '#1E293B' : '#0F172A';
+        const tooltipBorder = isDark ? '#334155' : 'rgba(255, 255, 255, 0.08)';
+        const baseTooltip = {
+            backgroundColor: tooltipBg,
+            borderColor: tooltipBorder,
+            borderWidth: 1,
+            titleColor: '#F8FAFC',
+            bodyColor: '#E2E8F0',
+            padding: 11,
+            cornerRadius: 8,
+            titleFont: { family: 'Inter, sans-serif', size: 12, weight: '600' },
+            bodyFont: { family: 'Inter, sans-serif', size: 12 },
+            displayColors: true,
+            boxPadding: 5
+        };
+
+        const regEl = document.getElementById('paRegistrationsChart');
+        if (regEl) {
+            paChartInstances.push(new Chart(regEl, {
+                type: 'line',
+                data: {
+                    labels: paChartsData.registrations.labels,
+                    datasets: [{
+                        label: 'New Users',
+                        data: paChartsData.registrations.values,
+                        borderColor: '#6366F1',
+                        borderWidth: 2.5,
+                        backgroundColor: isDark ? 'rgba(99, 102, 241, 0.2)' : 'rgba(99, 102, 241, 0.12)',
+                        fill: true,
+                        tension: 0.36,
+                        pointBackgroundColor: '#6366F1',
+                        pointBorderColor: borderColor,
+                        pointBorderWidth: 2,
+                        pointRadius: 4.5,
+                        pointHoverRadius: 7
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    scales: {
+                        x: { ticks: { color: textColor, font: { family: 'Inter, sans-serif', size: 12 } }, grid: { display: false }, border: { display: false } },
+                        y: { beginAtZero: true, ticks: { stepSize: 1, color: textColor, padding: 8, font: { family: 'Inter, sans-serif', size: 12 } }, grid: { color: gridColor }, border: { display: false, dash: [4, 4] } }
+                    },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            ...baseTooltip,
+                            callbacks: {
+                                label: (ctx) => ` ${ctx.parsed.y} new user${ctx.parsed.y === 1 ? '' : 's'}`
+                            }
+                        }
+                    }
+                }
+            }));
+        }
+
+        const projEl = document.getElementById('paProjectStatusChart');
+        if (projEl) {
+            paChartInstances.push(new Chart(projEl, {
+                type: 'doughnut',
+                data: {
+                    labels: paChartsData.projectStatus.labels,
+                    datasets: [{
+                        data: paChartsData.projectStatus.values,
+                        backgroundColor: ['#0EA5E9', '#6366F1', '#F59E0B', '#16A34A'],
+                        borderWidth: 2,
+                        borderColor: borderColor,
+                        hoverOffset: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '66%',
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { color: textColor, usePointStyle: true, pointStyle: 'circle', padding: 16, font: { family: 'Inter, sans-serif', size: 12 } }
+                        },
+                        tooltip: {
+                            ...baseTooltip,
+                            callbacks: {
+                                label: (ctx) => {
+                                    const total = ctx.dataset.data.reduce((a, b) => a + b, 0);
+                                    const pct = total ? Math.round((ctx.parsed / total) * 100) : 0;
+                                    return ` ${ctx.label}: ${ctx.parsed} (${pct}%)`;
+                                }
+                            }
+                        }
+                    }
+                }
+            }));
+        }
+
+        const taskEl = document.getElementById('paTaskStatusChart');
+        if (taskEl) {
+            paChartInstances.push(new Chart(taskEl, {
+                type: 'bar',
+                data: {
+                    labels: paChartsData.taskStatus.labels,
+                    datasets: [{
+                        label: 'Tasks',
+                        data: paChartsData.taskStatus.values,
+                        backgroundColor: ['#64748B', '#6366F1', '#16A34A', '#EF4444'],
+                        hoverBackgroundColor: ['#475569', '#4F46E5', '#15803D', '#DC2626'],
+                        borderRadius: 8,
+                        borderSkipped: false,
+                        maxBarThickness: 64
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: { ticks: { color: textColor, font: { family: 'Inter, sans-serif', size: 12, weight: '500' } }, grid: { display: false }, border: { display: false } },
+                        y: { beginAtZero: true, ticks: { stepSize: 1, color: textColor, padding: 8, font: { family: 'Inter, sans-serif', size: 12 } }, grid: { color: gridColor }, border: { display: false, dash: [4, 4] } }
+                    },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            ...baseTooltip,
+                            callbacks: {
+                                label: (ctx) => ` ${ctx.parsed.y} task${ctx.parsed.y === 1 ? '' : 's'}`
+                            }
+                        }
+                    }
+                }
+            }));
+        }
+    };
+
+    document.addEventListener('DOMContentLoaded', window.paRenderCharts);
+</script>
+{% endblock %}

@@ -42,6 +42,7 @@ INSTALLED_APPS = [
     'accounts.apps.AccountsConfig',
     'projects.apps.ProjectsConfig',
     'tasks.apps.TasksConfig',
+    'platform_admin.apps.PlatformAdminConfig',
 ]
 
 MIDDLEWARE = [

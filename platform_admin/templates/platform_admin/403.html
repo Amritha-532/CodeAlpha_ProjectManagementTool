@@ -1,0 +1,14 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="tf-card tf-empty-state my-4">
+    <div class="tf-empty-icon" style="background-color: var(--tf-danger-soft); color: var(--tf-danger);">
+        <i class="bi bi-shield-lock"></i>
+    </div>
+    <h3 class="fw-bold mb-2">Superuser Access Required (403)</h3>
+    <p class="tf-text-muted mb-4">
+        The TaskFlow Platform Administration dashboard is restricted to authorised superuser accounts.
+    </p>
+    <a href="{% url 'projects:dashboard' %}" class="btn btn-tf-primary">Return to TaskFlow</a>
+</div>
+{% endblock %}

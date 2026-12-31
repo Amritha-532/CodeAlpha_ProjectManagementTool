@@ -1,0 +1,437 @@
+{% extends 'platform_admin/base.html' %}
+{% load taskflow_tags admin_tags %}
+
+{% block breadcrumb %}Tasks &amp; Analytics{% endblock %}
+
+{% block topbar_search %}
+    <form method="get" action="{% url 'platform_admin:tasks' %}" class="pa-search d-none d-md-block">
+        <i class="bi bi-search"></i>
+        <input type="search" name="q" value="{{ filters.q }}"
+               class="form-control" placeholder="Search tasks..." aria-label="Search tasks">
+    </form>
+{% endblock %}
+
+{% block content %}
+<div class="pa-page-header">
+    <div>
+        <h2 class="pa-page-heading">Tasks &amp; Analytics</h2>
+        <p class="pa-page-sub">
+            Platform-wide task monitoring &middot; {{ kpis.recurring }} recurring task{{ kpis.recurring|pluralize }} &middot; {{ kpis.logged_hours }}h logged
+        </p>
+    </div>
+    <div class="pa-actions">
+        <a href="{% url 'platform_admin:tasks_export' %}?{% admin_qs page=None %}" class="btn-pa-primary">
+            <i class="bi bi-filetype-csv"></i>Export CSV
+        </a>
+    </div>
+</div>
+
+<!-- 5 KPI Cards -->
+<div class="pa-kpi-grid pa-kpi-grid--5">
+    <div class="pa-kpi-card">
+        <div class="pa-kpi-top">
+            <span class="pa-kpi-label">Total Tasks</span>
+            <span class="pa-kpi-icon indigo"><i class="bi bi-list-check"></i></span>
+        </div>
+        <div class="pa-kpi-value">{{ kpis.total }}</div>
+        <div class="pa-kpi-meta"><span>Across all projects</span></div>
+    </div>
+
+    <div class="pa-kpi-card">
+        <div class="pa-kpi-top">
+            <span class="pa-kpi-label">To Do</span>
+            <span class="pa-kpi-icon neutral"><i class="bi bi-circle"></i></span>
+        </div>
+        <div class="pa-kpi-value">{{ kpis.todo }}</div>
+        <div class="pa-kpi-meta"><span>Queued tasks</span></div>
+    </div>
+
+    <div class="pa-kpi-card">
+        <div class="pa-kpi-top">
+            <span class="pa-kpi-label">In Progress</span>
+            <span class="pa-kpi-icon info"><i class="bi bi-hourglass-split"></i></span>
+        </div>
+        <div class="pa-kpi-value">{{ kpis.in_progress }}</div>
+        <div class="pa-kpi-meta"><span>Actively worked on</span></div>
+    </div>
+
+    <div class="pa-kpi-card">
+        <div class="pa-kpi-top">
+            <span class="pa-kpi-label">Completed</span>
+            <span class="pa-kpi-icon success"><i class="bi bi-check-circle"></i></span>
+        </div>
+        <div class="pa-kpi-value">{{ kpis.completed }}</div>
+        <div class="pa-kpi-meta"><span>Finished deliverables</span></div>
+    </div>
+
+    <div class="pa-kpi-card">
+        <div class="pa-kpi-top">
+            <span class="pa-kpi-label">Overdue</span>
+            <span class="pa-kpi-icon {% if kpis.overdue %}danger{% else %}success{% endif %}"><i class="bi bi-exclamation-triangle"></i></span>
+        </div>
+        <div class="pa-kpi-value">{{ kpis.overdue }}</div>
+        <div class="pa-kpi-meta">
+            {% if kpis.overdue %}<span class="pa-badge danger">Needs attention</span>{% else %}<span class="pa-badge success">On track</span>{% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Analytics Charts Row 1 -->
+<div class="pa-charts-equal">
+    <div class="pa-card">
+        <div class="pa-card-header">
+            <div>
+                <h3 class="pa-card-title">Task Status Distribution</h3>
+                <p class="pa-card-sub">Current balance across workflow columns</p>
+            </div>
+        </div>
+        <div class="pa-card-body">
+            <div class="pa-chart-box"><canvas id="paTaskStatusDonut"></canvas></div>
+        </div>
+    </div>
+
+    <div class="pa-card">
+        <div class="pa-card-header">
+            <div>
+                <h3 class="pa-card-title">Priority Distribution</h3>
+                <p class="pa-card-sub">High, Medium, and Low priority breakdown</p>
+            </div>
+        </div>
+        <div class="pa-card-body">
+            <div class="pa-chart-box"><canvas id="paTaskPriorityChart"></canvas></div>
+        </div>
+    </div>
+</div>
+
+<!-- Analytics Charts Row 2 -->
+<div class="pa-charts-equal">
+    <div class="pa-card">
+        <div class="pa-card-header">
+            <div>
+                <h3 class="pa-card-title">Monthly Completion Trends</h3>
+                <p class="pa-card-sub">Tasks completed over the last 6 months</p>
+            </div>
+        </div>
+        <div class="pa-card-body">
+            <div class="pa-chart-box"><canvas id="paTaskMonthlyLine"></canvas></div>
+        </div>
+    </div>
+
+    <div class="pa-card">
+        <div class="pa-card-header">
+            <div>
+                <h3 class="pa-card-title">Overdue vs. On-Track Health</h3>
+                <p class="pa-card-sub">Incomplete overdue tasks compared against on-track work</p>
+            </div>
+        </div>
+        <div class="pa-card-body">
+            <div class="pa-chart-box"><canvas id="paTaskOverdueBar"></canvas></div>
+        </div>
+    </div>
+</div>
+
+<!-- Filter Bar -->
+<div class="pa-card mb-4">
+    <div class="pa-card-body">
+        <form method="get" class="pa-filter-grid-multi">
+            <div class="pa-span-2">
+                <label class="form-label small fw-semibold mb-1">Search</label>
+                <div class="pa-filter-search">
+                    <i class="bi bi-search"></i>
+                    <input type="search" name="q" value="{{ filters.q }}" class="form-control"
+                           placeholder="Title, description, project, or assignee...">
+                </div>
+            </div>
+
+            <div>
+                <label class="form-label small fw-semibold mb-1">Status</label>
+                <select name="status" class="form-select">
+                    <option value="">All Statuses</option>
+                    {% for val, label in status_choices %}
+                        <option value="{{ val }}" {% if filters.status == val %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                    <option value="overdue" {% if filters.status == 'overdue' %}selected{% endif %}>Overdue Only</option>
+                </select>
+            </div>
+
+            <div>
+                <label class="form-label small fw-semibold mb-1">Priority</label>
+                <select name="priority" class="form-select">
+                    <option value="">All Priorities</option>
+                    {% for val, label in priority_choices %}
+                        <option value="{{ val }}" {% if filters.priority == val %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div>
+                <label class="form-label small fw-semibold mb-1">Project</label>
+                <select name="project" class="form-select">
+                    <option value="">All Projects</option>
+                    {% for proj in projects %}
+                        <option value="{{ proj.pk }}" {% if filters.project == proj.pk|stringformat:"s" %}selected{% endif %}>{{ proj.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div>
+                <label class="form-label small fw-semibold mb-1">Assigned To</label>
+                <select name="assigned_to" class="form-select">
+                    <option value="">Anyone</option>
+                    <option value="unassigned" {% if filters.assigned_to == 'unassigned' %}selected{% endif %}>Unassigned</option>
+                    {% for u in assignees %}
+                        <option value="{{ u.pk }}" {% if filters.assigned_to == u.pk|stringformat:"s" %}selected{% endif %}>{{ u|user_display_name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div>
+                <label class="form-label small fw-semibold mb-1">Recurrence</label>
+                <select name="recurrence" class="form-select">
+                    <option value="">All Tasks</option>
+                    <option value="recurring" {% if filters.recurrence == 'recurring' %}selected{% endif %}>Recurring Only</option>
+                    <option value="none" {% if filters.recurrence == 'none' %}selected{% endif %}>One-Time Only</option>
+                </select>
+            </div>
+
+            <div>
+                <label class="form-label small fw-semibold mb-1">Sort By</label>
+                <select name="sort" class="form-select">
+                    <option value="due_asc" {% if filters.sort == 'due_asc' %}selected{% endif %}>Due Date (Soonest)</option>
+                    <option value="due_desc" {% if filters.sort == 'due_desc' %}selected{% endif %}>Due Date (Latest)</option>
+                    <option value="created_desc" {% if filters.sort == 'created_desc' %}selected{% endif %}>Newest Created</option>
+                    <option value="created_asc" {% if filters.sort == 'created_asc' %}selected{% endif %}>Oldest Created</option>
+                    <option value="title_asc" {% if filters.sort == 'title_asc' %}selected{% endif %}>Title (A–Z)</option>
+                </select>
+            </div>
+
+            <div class="d-flex gap-2">
+                <button type="submit" class="btn-pa-primary">Apply</button>
+                {% if filters.has_active %}
+                    <a href="{% url 'platform_admin:tasks' %}" class="btn-pa-outline">Clear</a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Task Directory Table -->
+<div class="pa-card overflow-hidden">
+    <div class="pa-card-header">
+        <div>
+            <h3 class="pa-card-title">Task Directory</h3>
+            <p class="pa-card-sub">Showing {{ page_obj.object_list|length }} of {{ filtered_count }} matching task{{ filtered_count|pluralize }}</p>
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table pa-table">
+            <thead>
+                <tr>
+                    <th>Task</th>
+                    <th>Project</th>
+                    <th>Assigned To</th>
+                    <th>Priority</th>
+                    <th>Status</th>
+                    <th>Due Date</th>
+                    <th>Completion</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for task in page_obj %}
+                    <tr>
+                        <td>
+                            <a href="{% url 'platform_admin:task_detail' task.pk %}" class="fw-semibold d-block" style="color: var(--pa-text);">
+                                {{ task.title }}
+                            </a>
+                            <div class="d-flex flex-wrap gap-2 mt-1" style="font-size: 0.72rem; color: var(--pa-muted);">
+                                {% if task.subtask_total_count %}
+                                    <span><i class="bi bi-check2-square me-1"></i>{{ task.subtask_done_count }}/{{ task.subtask_total_count }}</span>
+                                {% endif %}
+                                {% if task.comment_count %}
+                                    <span><i class="bi bi-chat-left-text me-1"></i>{{ task.comment_count }}</span>
+                                {% endif %}
+                                {% if task.recurrence != 'none' %}
+                                    <span><i class="bi bi-arrow-repeat me-1"></i>{{ task.get_recurrence_display }}</span>
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td class="small">
+                            <a href="{% url 'platform_admin:project_detail' task.project.pk %}" style="color: var(--pa-muted);">{{ task.project.name }}</a>
+                        </td>
+                        <td class="small">
+                            {% if task.assigned_to %}
+                                <a href="{% url 'platform_admin:user_detail' task.assigned_to.pk %}" class="d-inline-flex align-items-center gap-2" style="color: var(--pa-text);">
+                                    <span class="pa-avatar" style="width: 26px; height: 26px; font-size: 0.64rem; background-color: {{ task.assigned_to|user_avatar_color }};">
+                                        {{ task.assigned_to|user_initials }}
+                                    </span>
+                                    <span class="text-nowrap">{{ task.assigned_to|user_display_name }}</span>
+                                </a>
+                            {% else %}
+                                <span style="color: var(--pa-muted);">Unassigned</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <span class="pa-badge {% if task.priority == 'high' %}danger{% elif task.priority == 'medium' %}warning{% else %}info{% endif %}">
+                                {{ task.get_priority_display }}
+                            </span>
+                        </td>
+                        <td>
+                            <span class="pa-badge {% if task.status == 'completed' %}success{% elif task.status == 'in_progress' %}indigo{% else %}neutral{% endif %}">
+                                {{ task.get_status_display }}
+                            </span>
+                        </td>
+                        <td class="small text-nowrap">
+                            <span class="{% if task.is_overdue %}fw-semibold{% endif %}" style="color: {% if task.is_overdue %}var(--pa-danger){% else %}var(--pa-muted){% endif %};">
+                                {{ task.due_date|date:"M d, Y" }}
+                            </span>
+                        </td>
+                        <td class="small text-nowrap" style="color: var(--pa-muted);">
+                            {% if task.completed_at %}
+                                <span class="pa-badge success">{{ task.completed_at|date:"M d, Y" }}</span>
+                            {% elif task.is_overdue %}
+                                <span class="pa-badge danger">Overdue</span>
+                            {% else %}
+                                <span>Pending</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end text-nowrap">
+                            <a href="{% url 'platform_admin:task_detail' task.pk %}" class="btn-pa-outline btn-sm py-1 px-2">
+                                <i class="bi bi-eye"></i>Inspect
+                            </a>
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="8" class="text-center py-5" style="color: var(--pa-muted);">
+                            <i class="bi bi-check2-square fs-2 d-block mb-2 opacity-50"></i>
+                            <div class="fw-semibold mb-1">No tasks match your filters</div>
+                            <div class="small">Try adjusting your search or clearing active filters.</div>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% if page_obj.has_other_pages %}
+        <div class="pa-pagination">
+            <div class="small" style="color: var(--pa-muted);">
+                Page <strong>{{ page_obj.number }}</strong> of <strong>{{ page_obj.paginator.num_pages }}</strong>
+                &middot; {{ filtered_count }} task{{ filtered_count|pluralize }}
+            </div>
+            <nav aria-label="Tasks pagination">
+                <ul class="pagination pagination-sm mb-0">
+                    {% if page_obj.has_previous %}
+                        <li class="page-item"><a class="page-link" href="?{% admin_qs page=page_obj.previous_page_number %}">Previous</a></li>
+                    {% endif %}
+                    <li class="page-item active"><span class="page-link">{{ page_obj.number }}</span></li>
+                    {% if page_obj.has_next %}
+                        <li class="page-item"><a class="page-link" href="?{% admin_qs page=page_obj.next_page_number %}">Next</a></li>
+                    {% endif %}
+                </ul>
+            </nav>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script>
+    const tData = {{ charts_payload|safe }};
+    const tCharts = [];
+
+    window.paRenderCharts = function () {
+        if (typeof Chart === 'undefined') return;
+        tCharts.forEach((c) => c.destroy());
+        tCharts.length = 0;
+
+        const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        const textColor = isDark ? '#CBD5E1' : '#475569';
+        const gridColor = isDark ? 'rgba(148,163,184,0.14)' : 'rgba(148,163,184,0.22)';
+        const borderColor = isDark ? '#111827' : '#FFFFFF';
+        const tooltip = {
+            backgroundColor: isDark ? '#1E293B' : '#0F172A',
+            borderColor: isDark ? '#334155' : 'rgba(255,255,255,0.08)',
+            borderWidth: 1,
+            padding: 10,
+            cornerRadius: 8,
+            titleColor: '#F8FAFC',
+            bodyColor: '#E2E8F0',
+        };
+
+        tCharts.push(new Chart(document.getElementById('paTaskStatusDonut'), {
+            type: 'doughnut',
+            data: {
+                labels: tData.status.labels,
+                datasets: [{ data: tData.status.values, backgroundColor: ['#64748B', '#6366F1', '#16A34A'], borderWidth: 2, borderColor, hoverOffset: 6 }]
+            },
+            options: { responsive: true, maintainAspectRatio: false, cutout: '65%', plugins: { legend: { position: 'bottom', labels: { color: textColor, usePointStyle: true, padding: 14 } }, tooltip } }
+        }));
+
+        tCharts.push(new Chart(document.getElementById('paTaskPriorityChart'), {
+            type: 'bar',
+            data: {
+                labels: tData.priority.labels,
+                datasets: [{ data: tData.priority.values, backgroundColor: ['#EF4444', '#F59E0B', '#0EA5E9'], borderRadius: 8, borderSkipped: false, maxBarThickness: 60 }]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                scales: {
+                    x: { ticks: { color: textColor }, grid: { display: false }, border: { display: false } },
+                    y: { beginAtZero: true, ticks: { stepSize: 1, color: textColor }, grid: { color: gridColor }, border: { display: false, dash: [4, 4] } }
+                },
+                plugins: { legend: { display: false }, tooltip }
+            }
+        }));
+
+        tCharts.push(new Chart(document.getElementById('paTaskMonthlyLine'), {
+            type: 'line',
+            data: {
+                labels: tData.monthly.labels,
+                datasets: [{
+                    label: 'Completed',
+                    data: tData.monthly.values,
+                    borderColor: '#16A34A',
+                    borderWidth: 2.5,
+                    backgroundColor: isDark ? 'rgba(22,163,74,0.2)' : 'rgba(22,163,74,0.12)',
+                    fill: true,
+                    tension: 0.35,
+                    pointBackgroundColor: '#16A34A',
+                    pointRadius: 4.5,
+                }]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                interaction: { mode: 'index', intersect: false },
+                scales: {
+                    x: { ticks: { color: textColor }, grid: { display: false }, border: { display: false } },
+                    y: { beginAtZero: true, ticks: { stepSize: 1, color: textColor }, grid: { color: gridColor }, border: { display: false, dash: [4, 4] } }
+                },
+                plugins: { legend: { display: false }, tooltip }
+            }
+        }));
+
+        tCharts.push(new Chart(document.getElementById('paTaskOverdueBar'), {
+            type: 'bar',
+            data: {
+                labels: tData.overdue.labels,
+                datasets: [{ data: tData.overdue.values, backgroundColor: ['#6366F1', '#EF4444', '#16A34A'], borderRadius: 8, borderSkipped: false, maxBarThickness: 56 }]
+            },
+            options: {
+                indexAxis: 'y',
+                responsive: true, maintainAspectRatio: false,
+                scales: {
+                    x: { beginAtZero: true, ticks: { stepSize: 1, color: textColor }, grid: { color: gridColor }, border: { display: false, dash: [4, 4] } },
+                    y: { ticks: { color: textColor }, grid: { display: false }, border: { display: false } }
+                },
+                plugins: { legend: { display: false }, tooltip }
+            }
+        }));
+    };
+
+    document.addEventListener('DOMContentLoaded', window.paRenderCharts);
+</script>
+{% endblock %}

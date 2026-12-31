@@ -1,0 +1,264 @@
+{% extends 'platform_admin/base.html' %}
+{% load taskflow_tags admin_tags %}
+
+{% block breadcrumb %}Users{% endblock %}
+
+{% block content %}
+<!-- Page Header -->
+<div class="pa-page-header">
+    <div>
+        <h2 class="pa-page-heading">User Management</h2>
+        <p class="pa-page-sub">Search, inspect, and safely manage registered TaskFlow user accounts.</p>
+    </div>
+    <div class="pa-actions">
+        <a href="{% url 'platform_admin:users_export' %}?{% admin_qs page=None %}" class="btn-pa-primary">
+            <i class="bi bi-filetype-csv"></i>Export CSV
+        </a>
+    </div>
+</div>
+
+<!-- 4 KPI Summary Cards -->
+<div class="pa-kpi-grid">
+    <div class="pa-kpi-card">
+        <div class="pa-kpi-top">
+            <span class="pa-kpi-label">Total Users</span>
+            <span class="pa-kpi-icon indigo"><i class="bi bi-people"></i></span>
+        </div>
+        <div class="pa-kpi-value">{{ summary.total }}</div>
+        <div class="pa-kpi-meta"><span>Registered platform accounts</span></div>
+    </div>
+
+    <div class="pa-kpi-card">
+        <div class="pa-kpi-top">
+            <span class="pa-kpi-label">Active Users</span>
+            <span class="pa-kpi-icon success"><i class="bi bi-person-check"></i></span>
+        </div>
+        <div class="pa-kpi-value">{{ summary.active }}</div>
+        <div class="pa-kpi-meta"><span class="pa-badge success">Enabled</span><span>Can sign in</span></div>
+    </div>
+
+    <div class="pa-kpi-card">
+        <div class="pa-kpi-top">
+            <span class="pa-kpi-label">Inactive Users</span>
+            <span class="pa-kpi-icon {% if summary.inactive %}warning{% else %}neutral{% endif %}"><i class="bi bi-person-slash"></i></span>
+        </div>
+        <div class="pa-kpi-value">{{ summary.inactive }}</div>
+        <div class="pa-kpi-meta"><span>Deactivated accounts</span></div>
+    </div>
+
+    <div class="pa-kpi-card">
+        <div class="pa-kpi-top">
+            <span class="pa-kpi-label">Staff Users</span>
+            <span class="pa-kpi-icon info"><i class="bi bi-shield-check"></i></span>
+        </div>
+        <div class="pa-kpi-value">{{ summary.staff }}</div>
+        <div class="pa-kpi-meta"><span>Staff &amp; admin access</span></div>
+    </div>
+</div>
+
+<!-- Search & Filter Card -->
+<div class="pa-card mb-4">
+    <div class="pa-card-body">
+        <form method="get" class="pa-filter-bar">
+            <div class="pa-filter-search">
+                <i class="bi bi-search"></i>
+                <input type="search" name="q" value="{{ filters.q }}" class="form-control"
+                       placeholder="Search by name, username, or email..." aria-label="Search users">
+            </div>
+
+            <select name="status" class="form-select" aria-label="Filter by account status">
+                <option value="">All Statuses</option>
+                <option value="active" {% if filters.status == 'active' %}selected{% endif %}>Active</option>
+                <option value="inactive" {% if filters.status == 'inactive' %}selected{% endif %}>Inactive</option>
+            </select>
+
+            <select name="staff" class="form-select" aria-label="Filter by staff status">
+                <option value="">All Roles</option>
+                <option value="staff" {% if filters.staff == 'staff' %}selected{% endif %}>Staff Only</option>
+                <option value="non_staff" {% if filters.staff == 'non_staff' %}selected{% endif %}>Non-Staff</option>
+            </select>
+
+            <select name="sort" class="form-select" aria-label="Sort users">
+                <option value="joined_desc" {% if filters.sort == 'joined_desc' %}selected{% endif %}>Newest Joined</option>
+                <option value="joined_asc" {% if filters.sort == 'joined_asc' %}selected{% endif %}>Oldest Joined</option>
+                <option value="username_asc" {% if filters.sort == 'username_asc' %}selected{% endif %}>Username (A–Z)</option>
+                <option value="username_desc" {% if filters.sort == 'username_desc' %}selected{% endif %}>Username (Z–A)</option>
+            </select>
+
+            <div class="d-flex gap-2">
+                <button type="submit" class="btn-pa-primary">Apply</button>
+                {% if filters.has_active %}
+                    <a href="{% url 'platform_admin:users' %}" class="btn-pa-outline" title="Clear filters">Clear</a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- User Table -->
+<div class="pa-card overflow-hidden">
+    <div class="pa-card-header">
+        <div>
+            <h3 class="pa-card-title">Platform Users</h3>
+            <p class="pa-card-sub">
+                Showing {{ page_obj.object_list|length }} of {{ filtered_count }} matching account{{ filtered_count|pluralize }}
+            </p>
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table pa-table">
+            <thead>
+                <tr>
+                    <th>User</th>
+                    <th>Username</th>
+                    <th>Email</th>
+                    <th>Status</th>
+                    <th>Staff Status</th>
+                    <th>Date Joined</th>
+                    <th class="text-center">Projects</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for u in page_obj %}
+                    <tr>
+                        <td>
+                            <div class="pa-table-user">
+                                <span class="pa-avatar" style="background-color: {{ u|user_avatar_color }};">
+                                    {{ u|user_initials }}
+                                </span>
+                                <div class="min-w-0">
+                                    <a href="{% url 'platform_admin:user_detail' u.pk %}" class="fw-semibold text-truncate d-block" style="color: var(--pa-text);">
+                                        {{ u|user_display_name }}
+                                    </a>
+                                    <span style="font-size: 0.72rem; color: var(--pa-muted);">
+                                        {{ u.profile.job_title|default:"Team Member" }}
+                                    </span>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="text-nowrap">
+                            <span class="small fw-medium">@{{ u.username }}</span>
+                            {% if u.pk == request.user.pk %}
+                                <span class="pa-badge indigo ms-1">You</span>
+                            {% endif %}
+                        </td>
+                        <td class="small" style="color: var(--pa-muted);">{{ u.email|default:"—" }}</td>
+                        <td>
+                            {% if u.is_active %}
+                                <span class="pa-badge success"><i class="bi bi-check-circle-fill" style="font-size: 0.62rem;"></i>Active</span>
+                            {% else %}
+                                <span class="pa-badge danger"><i class="bi bi-slash-circle" style="font-size: 0.62rem;"></i>Inactive</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if u.is_superuser %}
+                                <span class="pa-badge indigo"><i class="bi bi-shield-lock-fill" style="font-size: 0.62rem;"></i>Superuser</span>
+                            {% elif u.is_staff %}
+                                <span class="pa-badge info"><i class="bi bi-shield-check" style="font-size: 0.62rem;"></i>Staff</span>
+                            {% else %}
+                                <span class="pa-badge neutral">Standard</span>
+                            {% endif %}
+                        </td>
+                        <td class="small text-nowrap" style="color: var(--pa-muted);">
+                            {{ u.date_joined|date:"M d, Y" }}
+                        </td>
+                        <td class="text-center fw-semibold">{{ u.total_projects_count }}</td>
+                        <td class="text-end text-nowrap">
+                            <div class="pa-action-group">
+                                <a href="{% url 'platform_admin:user_detail' u.pk %}" class="btn-pa-outline btn-sm py-1 px-2" title="View User Profile">
+                                    <i class="bi bi-eye"></i>View
+                                </a>
+                                {% if u.pk != request.user.pk and not u.is_superuser %}
+                                    <button type="button"
+                                            class="btn btn-sm {% if u.is_active %}btn-outline-danger{% else %}btn-outline-success{% endif %} py-1 px-2"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#toggleUserModal{{ u.pk }}"
+                                            title="{% if u.is_active %}Deactivate{% else %}Activate{% endif %} Account">
+                                        <i class="bi {% if u.is_active %}bi-person-slash{% else %}bi-person-check{% endif %}"></i>
+                                    </button>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="8" class="text-center py-5" style="color: var(--pa-muted);">
+                            <i class="bi bi-people fs-2 d-block mb-2 opacity-50"></i>
+                            <div class="fw-semibold mb-1">No users match your filters</div>
+                            <div class="small">Try adjusting your search query or clearing active filters.</div>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Pagination -->
+    {% if page_obj.has_other_pages %}
+        <div class="pa-pagination">
+            <div class="small" style="color: var(--pa-muted);">
+                Page <strong>{{ page_obj.number }}</strong> of <strong>{{ page_obj.paginator.num_pages }}</strong>
+                &middot; {{ filtered_count }} user{{ filtered_count|pluralize }}
+            </div>
+            <nav aria-label="User list pagination">
+                <ul class="pagination pagination-sm mb-0">
+                    {% if page_obj.has_previous %}
+                        <li class="page-item">
+                            <a class="page-link" href="?{% admin_qs page=page_obj.previous_page_number %}">Previous</a>
+                        </li>
+                    {% endif %}
+                    <li class="page-item active"><span class="page-link">{{ page_obj.number }}</span></li>
+                    {% if page_obj.has_next %}
+                        <li class="page-item">
+                            <a class="page-link" href="?{% admin_qs page=page_obj.next_page_number %}">Next</a>
+                        </li>
+                    {% endif %}
+                </ul>
+            </nav>
+        </div>
+    {% endif %}
+</div>
+
+<!-- Confirmation Modals for Row Account Activation/Deactivation -->
+{% for u in page_obj %}
+    {% if u.pk != request.user.pk and not u.is_superuser %}
+        <div class="modal fade" id="toggleUserModal{{ u.pk }}" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content border-0 shadow" style="border-radius: 12px;">
+                    <div class="modal-header border-bottom">
+                        <h5 class="modal-title fw-bold">
+                            {% if u.is_active %}Deactivate{% else %}Activate{% endif %} Account?
+                        </h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="mb-2">
+                            Are you sure you want to {% if u.is_active %}deactivate{% else %}activate{% endif %}
+                            <strong>{{ u|user_display_name }}</strong> (<code>@{{ u.username }}</code>)?
+                        </p>
+                        <p class="small mb-0" style="color: var(--pa-muted);">
+                            {% if u.is_active %}
+                                This user will no longer be able to sign in. Their projects, tasks, and history will be preserved safely.
+                            {% else %}
+                                This user will regain access to sign in to TaskFlow immediately.
+                            {% endif %}
+                        </p>
+                    </div>
+                    <div class="modal-footer border-top">
+                        <button type="button" class="btn-pa-outline" data-bs-dismiss="modal">Cancel</button>
+                        <form method="post" action="{% url 'platform_admin:user_toggle_active' u.pk %}" class="m-0">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                            <button type="submit" class="btn {% if u.is_active %}btn-danger{% else %}btn-success{% endif %}">
+                                Confirm {% if u.is_active %}Deactivation{% else %}Activation{% endif %}
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    {% endif %}
+{% endfor %}
+{% endblock %}

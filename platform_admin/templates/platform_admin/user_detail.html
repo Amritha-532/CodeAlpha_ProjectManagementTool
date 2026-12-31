@@ -1,0 +1,336 @@
+{% extends 'platform_admin/base.html' %}
+{% load taskflow_tags admin_tags %}
+
+{% block breadcrumb %}
+    <a href="{% url 'platform_admin:users' %}">Users</a>
+    <i class="bi bi-chevron-right mx-1" style="font-size: 0.6rem;"></i>
+    <span>@{{ target_user.username }}</span>
+{% endblock %}
+
+{% block content %}
+<div class="pa-page-header">
+    <div>
+        <a href="{% url 'platform_admin:users' %}" class="small d-inline-flex align-items-center gap-1 mb-2" style="color: var(--pa-muted);">
+            <i class="bi bi-arrow-left"></i>Back to User Management
+        </a>
+        <h2 class="pa-page-heading">{{ target_user|user_display_name }}</h2>
+        <p class="pa-page-sub">@{{ target_user.username }} &middot; Member since {{ target_user.date_joined|date:"F d, Y" }}</p>
+    </div>
+</div>
+
+<div class="pa-profile-grid">
+    <!-- Left Column: Profile Summary, Account Metadata & Safe Actions -->
+    <div class="d-flex flex-column gap-3">
+        <div class="pa-card">
+            <div class="pa-card-body text-center">
+                <div class="pa-avatar pa-avatar-lg mx-auto mb-3" style="background-color: {{ target_user|user_avatar_color }};">
+                    {{ target_user|user_initials }}
+                </div>
+                <h3 class="fw-bold fs-5 mb-1">{{ target_user|user_display_name }}</h3>
+                <div class="small mb-3" style="color: var(--pa-muted);">@{{ target_user.username }}</div>
+
+                <div class="d-flex flex-wrap justify-content-center gap-2 mb-3">
+                    {% if target_user.is_active %}
+                        <span class="pa-badge success"><i class="bi bi-check-circle-fill" style="font-size: 0.62rem;"></i>Active</span>
+                    {% else %}
+                        <span class="pa-badge danger"><i class="bi bi-slash-circle" style="font-size: 0.62rem;"></i>Inactive</span>
+                    {% endif %}
+                    {% if target_user.is_superuser %}
+                        <span class="pa-badge indigo"><i class="bi bi-shield-lock-fill" style="font-size: 0.62rem;"></i>Superuser</span>
+                    {% elif target_user.is_staff %}
+                        <span class="pa-badge info"><i class="bi bi-shield-check" style="font-size: 0.62rem;"></i>Staff</span>
+                    {% else %}
+                        <span class="pa-badge neutral">Standard User</span>
+                    {% endif %}
+                </div>
+
+                {% if target_user.profile.bio %}
+                    <p class="small mb-0" style="color: var(--pa-muted);">{{ target_user.profile.bio }}</p>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="pa-card">
+            <div class="pa-card-header">
+                <h3 class="pa-card-title">Account Information</h3>
+            </div>
+            <div class="pa-card-body">
+                <div class="pa-meta-list">
+                    <div class="pa-meta-row">
+                        <span class="pa-meta-key">Email</span>
+                        <span class="pa-meta-val">{{ target_user.email|default:"Not provided" }}</span>
+                    </div>
+                    <div class="pa-meta-row">
+                        <span class="pa-meta-key">Role / Title</span>
+                        <span class="pa-meta-val">{{ target_user.profile.job_title|default:"Team Member" }}</span>
+                    </div>
+                    <div class="pa-meta-row">
+                        <span class="pa-meta-key">Date Joined</span>
+                        <span class="pa-meta-val">{{ target_user.date_joined|date:"M d, Y H:i" }}</span>
+                    </div>
+                    <div class="pa-meta-row">
+                        <span class="pa-meta-key">Last Login</span>
+                        <span class="pa-meta-val">
+                            {% if target_user.last_login %}{{ target_user.last_login|date:"M d, Y H:i" }}{% else %}Never{% endif %}
+                        </span>
+                    </div>
+                    <div class="pa-meta-row">
+                        <span class="pa-meta-key">Staff Access</span>
+                        <span class="pa-meta-val">{% if target_user.is_staff %}Yes{% else %}No{% endif %}</span>
+                    </div>
+                    <div class="pa-meta-row">
+                        <span class="pa-meta-key">Projects</span>
+                        <span class="pa-meta-val">{{ project_count }}</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Safe Administrative Actions -->
+        <div class="pa-card">
+            <div class="pa-card-header">
+                <h3 class="pa-card-title">Account Controls</h3>
+            </div>
+            <div class="pa-card-body">
+                {% if is_self %}
+                    <div class="small p-3 rounded" style="background: var(--pa-indigo-soft); color: var(--pa-text);">
+                        <i class="bi bi-info-circle me-1"></i>
+                        This is your own administrator account. Self-deactivation and privilege changes are disabled here for safety.
+                    </div>
+                {% elif target_user.is_superuser %}
+                    <div class="small p-3 rounded" style="background: var(--pa-warning-soft); color: var(--pa-text);">
+                        <i class="bi bi-shield-lock me-1"></i>
+                        Superuser privileges and status cannot be modified from the custom Platform Admin dashboard.
+                    </div>
+                {% else %}
+                    <div class="d-grid gap-2">
+                        <button type="button"
+                                class="btn {% if target_user.is_active %}btn-outline-danger{% else %}btn-outline-success{% endif %}"
+                                data-bs-toggle="modal" data-bs-target="#confirmToggleActive">
+                            <i class="bi {% if target_user.is_active %}bi-person-slash{% else %}bi-person-check{% endif %} me-1"></i>
+                            {% if target_user.is_active %}Deactivate Account{% else %}Activate Account{% endif %}
+                        </button>
+                        <button type="button" class="btn-pa-outline justify-content-center"
+                                data-bs-toggle="modal" data-bs-target="#confirmToggleStaff">
+                            <i class="bi {% if target_user.is_staff %}bi-shield-minus{% else %}bi-shield-plus{% endif %}"></i>
+                            {% if target_user.is_staff %}Revoke Staff Status{% else %}Grant Staff Status{% endif %}
+                        </button>
+                    </div>
+                    <p class="small mt-3 mb-0" style="color: var(--pa-muted);">
+                        Users are never permanently deleted here. All actions are recorded in Activity Logs.
+                    </p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Column: Task Metrics, Projects, Assigned Tasks & Activity -->
+    <div class="d-flex flex-column gap-3 min-w-0">
+        <!-- Task Metric Summary -->
+        <div class="pa-mini-kpis mb-0">
+            <div class="pa-mini-kpi">
+                <div class="pa-mini-kpi-label">Assigned Tasks</div>
+                <div class="pa-mini-kpi-val">{{ task_stats.total }}</div>
+            </div>
+            <div class="pa-mini-kpi">
+                <div class="pa-mini-kpi-label">Completed</div>
+                <div class="pa-mini-kpi-val" style="color: var(--pa-success);">{{ task_stats.completed }}</div>
+            </div>
+            <div class="pa-mini-kpi">
+                <div class="pa-mini-kpi-label">Pending</div>
+                <div class="pa-mini-kpi-val" style="color: var(--pa-warning);">{{ task_stats.pending }}</div>
+            </div>
+            <div class="pa-mini-kpi">
+                <div class="pa-mini-kpi-label">Overdue</div>
+                <div class="pa-mini-kpi-val" style="color: var(--pa-danger);">{{ task_stats.overdue }}</div>
+            </div>
+        </div>
+
+        <!-- Projects -->
+        <div class="pa-card overflow-hidden">
+            <div class="pa-card-header">
+                <h3 class="pa-card-title">Projects ({{ project_count }})</h3>
+                <span class="small" style="color: var(--pa-muted);">Task completion: <strong>{{ task_stats.completion_pct }}%</strong></span>
+            </div>
+            <div class="table-responsive">
+                <table class="table pa-table">
+                    <thead>
+                        <tr>
+                            <th>Project</th>
+                            <th>Role</th>
+                            <th>Status</th>
+                            <th style="min-width: 130px;">Progress</th>
+                            <th>Due Date</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for proj in user_projects %}
+                            <tr>
+                                <td>
+                                    <a href="{% url 'platform_admin:project_detail' proj.pk %}" class="fw-semibold" style="color: var(--pa-text);">{{ proj.name }}</a>
+                                    <div style="font-size: 0.72rem; color: var(--pa-muted);">{{ proj.done_tasks }}/{{ proj.total_tasks }} tasks completed</div>
+                                </td>
+                                <td><span class="pa-badge {{ proj.user_role_tone }}">{{ proj.user_role_label }}</span></td>
+                                <td><span class="pa-badge info">{{ proj.get_status_display }}</span></td>
+                                <td>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <div class="pa-progress flex-grow-1">
+                                            <div class="pa-progress-bar {% if proj.progress_percentage == 100 %}complete{% endif %}"
+                                                 style="width: {{ proj.progress_percentage }}%;"></div>
+                                        </div>
+                                        <span class="small fw-semibold">{{ proj.progress_percentage }}%</span>
+                                    </div>
+                                </td>
+                                <td class="small text-nowrap" style="color: var(--pa-muted);">{{ proj.due_date|date:"M d, Y" }}</td>
+                            </tr>
+                        {% empty %}
+                            <tr><td colspan="5" class="text-center py-4 small" style="color: var(--pa-muted);">Not participating in any projects yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Assigned Tasks -->
+        <div class="pa-card overflow-hidden">
+            <div class="pa-card-header">
+                <h3 class="pa-card-title">Recent Assigned Tasks</h3>
+                <span class="small" style="color: var(--pa-muted);">Up to 10 tasks</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table pa-table">
+                    <thead>
+                        <tr>
+                            <th>Task</th>
+                            <th>Project</th>
+                            <th>Priority</th>
+                            <th>Status</th>
+                            <th>Due Date</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for task in recent_tasks %}
+                            <tr>
+                                <td class="fw-medium"><a href="{% url 'platform_admin:task_detail' task.pk %}" style="color: var(--pa-text);">{{ task.title }}</a></td>
+                                <td class="small" style="color: var(--pa-muted);">{{ task.project.name }}</td>
+                                <td>
+                                    <span class="pa-badge {% if task.priority == 'high' %}danger{% elif task.priority == 'medium' %}warning{% else %}info{% endif %}">
+                                        {{ task.get_priority_display }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <span class="pa-badge {% if task.status == 'completed' %}success{% elif task.status == 'in_progress' %}indigo{% else %}neutral{% endif %}">
+                                        {{ task.get_status_display }}
+                                    </span>
+                                </td>
+                                <td class="small text-nowrap {% if task.is_overdue %}fw-semibold{% endif %}"
+                                    style="color: {% if task.is_overdue %}var(--pa-danger){% else %}var(--pa-muted){% endif %};">
+                                    {{ task.due_date|date:"M d, Y" }}
+                                </td>
+                            </tr>
+                        {% empty %}
+                            <tr><td colspan="5" class="text-center py-4 small" style="color: var(--pa-muted);">No tasks assigned to this user.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Recent Activity Timeline -->
+        <div class="pa-card">
+            <div class="pa-card-header">
+                <h3 class="pa-card-title">Recent Activity</h3>
+            </div>
+            <div class="pa-card-body py-2">
+                {% for act in recent_activities %}
+                    {% with meta=act.action|admin_action_meta %}
+                        <div class="pa-timeline-item">
+                            <span class="pa-timeline-dot {{ meta.tone }}">
+                                <i class="bi {{ meta.icon }}"></i>
+                            </span>
+                            <div class="min-w-0 flex-grow-1">
+                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
+                                    <span class="pa-badge {{ meta.tone }}">{{ act.action|admin_action_label }}</span>
+                                    <span class="pa-timeline-time" title="{{ act.created_at|date:'M d, Y H:i' }}">
+                                        <i class="bi bi-clock me-1"></i>{{ act.created_at|timesince }} ago
+                                    </span>
+                                </div>
+                                <div class="pa-timeline-desc">{{ act.description }}</div>
+                            </div>
+                        </div>
+                    {% endwith %}
+                {% empty %}
+                    <div class="text-center py-4 small" style="color: var(--pa-muted);">No activity recorded for this user yet.</div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Confirmation Modals -->
+{% if can_manage_account %}
+    <div class="modal fade" id="confirmToggleActive" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow" style="border-radius: 12px;">
+                <div class="modal-header border-bottom">
+                    <h5 class="modal-title fw-bold">
+                        {% if target_user.is_active %}Deactivate{% else %}Activate{% endif %} Account?
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-2">
+                        Confirm {% if target_user.is_active %}deactivating{% else %}activating{% endif %}
+                        <strong>{{ target_user|user_display_name }}</strong> (<code>@{{ target_user.username }}</code>).
+                    </p>
+                    <p class="small mb-0" style="color: var(--pa-muted);">
+                        {% if target_user.is_active %}
+                            Sign-in will be disabled until reactivated. No projects or tasks will be deleted.
+                        {% else %}
+                            The user will be able to sign in again immediately.
+                        {% endif %}
+                    </p>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn-pa-outline" data-bs-dismiss="modal">Cancel</button>
+                    <form method="post" action="{% url 'platform_admin:user_toggle_active' target_user.pk %}" class="m-0">
+                        {% csrf_token %}
+                        <button type="submit" class="btn {% if target_user.is_active %}btn-danger{% else %}btn-success{% endif %}">
+                            Confirm
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="confirmToggleStaff" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow" style="border-radius: 12px;">
+                <div class="modal-header border-bottom">
+                    <h5 class="modal-title fw-bold">
+                        {% if target_user.is_staff %}Revoke{% else %}Grant{% endif %} Staff Status?
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-2">
+                        Confirm {% if target_user.is_staff %}revoking Django staff access from{% else %}granting Django staff access to{% endif %}
+                        <strong>{{ target_user|user_display_name }}</strong> (<code>@{{ target_user.username }}</code>).
+                    </p>
+                    <p class="small mb-0" style="color: var(--pa-muted);">
+                        This does <strong>not</strong> grant or revoke superuser privileges.
+                    </p>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn-pa-outline" data-bs-dismiss="modal">Cancel</button>
+                    <form method="post" action="{% url 'platform_admin:user_toggle_staff' target_user.pk %}" class="m-0">
+                        {% csrf_token %}
+                        <button type="submit" class="btn-pa-primary">Confirm</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endif %}
+{% endblock %}

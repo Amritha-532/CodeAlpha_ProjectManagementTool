@@ -10,6 +10,7 @@ from django.urls import include, path
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path('platform-admin/', include('platform_admin.urls')),
     path('accounts/', include('accounts.urls')),
     path('tasks/', include('tasks.urls')),
     path('', include('projects.urls')),

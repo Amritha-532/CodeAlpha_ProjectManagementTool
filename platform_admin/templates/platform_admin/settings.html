@@ -1,0 +1,188 @@
+{% extends 'platform_admin/base.html' %}
+{% load admin_tags %}
+
+{% block breadcrumb %}Platform Settings{% endblock %}
+
+{% block content %}
+<div class="pa-page-header">
+    <div>
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+            <h2 class="pa-page-heading mb-0">Platform Settings</h2>
+            <span class="pa-badge neutral"><i class="bi bi-lock"></i>Read-Only Overview</span>
+        </div>
+        <p class="pa-page-sub">Safe application metadata, storage usage, quotas, and template overview. Secrets and credentials are never displayed.</p>
+    </div>
+    <div class="pa-actions">
+        <a href="/admin/" class="btn-pa-outline">
+            <i class="bi bi-database-gear"></i>Open Django Admin
+        </a>
+    </div>
+</div>
+
+<!-- 4 High-Level Stat Cards -->
+<div class="pa-kpi-grid">
+    <div class="pa-kpi-card">
+        <div class="pa-kpi-top">
+            <span class="pa-kpi-label">Total Users</span>
+            <span class="pa-kpi-icon indigo"><i class="bi bi-people"></i></span>
+        </div>
+        <div class="pa-kpi-value">{{ stats.users_total }}</div>
+        <div class="pa-kpi-meta"><span>{{ stats.users_active }} active &middot; {{ stats.users_inactive }} inactive</span></div>
+    </div>
+
+    <div class="pa-kpi-card">
+        <div class="pa-kpi-top">
+            <span class="pa-kpi-label">Total Projects</span>
+            <span class="pa-kpi-icon info"><i class="bi bi-folder2-open"></i></span>
+        </div>
+        <div class="pa-kpi-value">{{ stats.projects_total }}</div>
+        <div class="pa-kpi-meta"><span>{{ stats.projects_active }} active &middot; {{ stats.projects_completed }} completed</span></div>
+    </div>
+
+    <div class="pa-kpi-card">
+        <div class="pa-kpi-top">
+            <span class="pa-kpi-label">Total Tasks</span>
+            <span class="pa-kpi-icon success"><i class="bi bi-check2-square"></i></span>
+        </div>
+        <div class="pa-kpi-value">{{ stats.tasks_total }}</div>
+        <div class="pa-kpi-meta"><span>{{ stats.tasks_completed }} completed &middot; {{ stats.tasks_recurring }} recurring</span></div>
+    </div>
+
+    <div class="pa-kpi-card">
+        <div class="pa-kpi-top">
+            <span class="pa-kpi-label">Attachment Storage</span>
+            <span class="pa-kpi-icon warning"><i class="bi bi-hdd"></i></span>
+        </div>
+        <div class="pa-kpi-value" style="font-size: 1.65rem;">{{ storage.total_bytes|format_bytes }}</div>
+        <div class="pa-kpi-meta"><span>{{ storage.file_count }} private file{{ storage.file_count|pluralize }}</span></div>
+    </div>
+</div>
+
+<!-- Settings Cards Grid -->
+<div class="pa-settings-grid mb-4">
+    <!-- Platform Information -->
+    <div class="pa-card">
+        <div class="pa-card-header">
+            <div>
+                <h3 class="pa-card-title">Platform Information</h3>
+                <p class="pa-card-sub">Read-only runtime environment metadata</p>
+            </div>
+            <span class="pa-badge {% if platform_info.is_debug %}warning{% else %}success{% endif %}">
+                {{ platform_info.environment }}
+            </span>
+        </div>
+        <div class="pa-card-body">
+            <div class="pa-meta-list">
+                <div class="pa-meta-row"><span class="pa-meta-key">Application Name</span><span class="pa-meta-val">{{ platform_info.name }}</span></div>
+                <div class="pa-meta-row"><span class="pa-meta-key">Django Version</span><span class="pa-meta-val">{{ platform_info.django_version }}</span></div>
+                <div class="pa-meta-row"><span class="pa-meta-key">Python Version</span><span class="pa-meta-val">{{ platform_info.python_version }}</span></div>
+                <div class="pa-meta-row"><span class="pa-meta-key">Database Engine</span><span class="pa-meta-val">{{ platform_info.db_engine }}</span></div>
+                <div class="pa-meta-row"><span class="pa-meta-key">Time Zone</span><span class="pa-meta-val">{{ platform_info.time_zone }}</span></div>
+                <div class="pa-meta-row"><span class="pa-meta-key">Language Code</span><span class="pa-meta-val">{{ platform_info.language_code }}</span></div>
+                <div class="pa-meta-row"><span class="pa-meta-key">Email Mailer</span><span class="pa-meta-val">{{ platform_info.email_mode }}</span></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Safe Security & Session Overview -->
+    <div class="pa-card">
+        <div class="pa-card-header">
+            <div>
+                <h3 class="pa-card-title">Security Configuration</h3>
+                <p class="pa-card-sub">Read-only flags (secrets intentionally excluded)</p>
+            </div>
+            <span class="pa-badge indigo"><i class="bi bi-shield-check"></i>Protected</span>
+        </div>
+        <div class="pa-card-body">
+            <div class="pa-meta-list">
+                <div class="pa-meta-row"><span class="pa-meta-key">CSRF Middleware</span><span class="pa-meta-val"><span class="pa-badge success">Enabled</span></span></div>
+                <div class="pa-meta-row"><span class="pa-meta-key">Session Cookie HttpOnly</span><span class="pa-meta-val">{{ security_config.session_httponly|yesno:"Enabled,Disabled" }}</span></div>
+                <div class="pa-meta-row"><span class="pa-meta-key">Session Cookie Secure</span><span class="pa-meta-val">{{ security_config.session_secure|yesno:"Enabled (HTTPS),Disabled (Dev)" }}</span></div>
+                <div class="pa-meta-row"><span class="pa-meta-key">CSRF Cookie Secure</span><span class="pa-meta-val">{{ security_config.csrf_secure|yesno:"Enabled (HTTPS),Disabled (Dev)" }}</span></div>
+                <div class="pa-meta-row"><span class="pa-meta-key">Allowed Hosts Entries</span><span class="pa-meta-val">{{ security_config.allowed_hosts_count }}</span></div>
+                <div class="pa-meta-row"><span class="pa-meta-key">Password Validators</span><span class="pa-meta-val">{{ security_config.password_validators_count }} active</span></div>
+                <div class="pa-meta-row"><span class="pa-meta-key">Login URL Name</span><span class="pa-meta-val"><code>{{ security_config.login_url }}</code></span></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Storage & Quotas -->
+    <div class="pa-card">
+        <div class="pa-card-header">
+            <div>
+                <h3 class="pa-card-title">Storage &amp; Upload Quotas</h3>
+                <p class="pa-card-sub">Private attachment storage limits (paths hidden)</p>
+            </div>
+        </div>
+        <div class="pa-card-body">
+            <div class="pa-meta-list">
+                <div class="pa-meta-row"><span class="pa-meta-key">Uploaded Attachments</span><span class="pa-meta-val">{{ storage.file_count }}</span></div>
+                <div class="pa-meta-row"><span class="pa-meta-key">Total Storage Used</span><span class="pa-meta-val">{{ storage.total_bytes|format_bytes }}</span></div>
+                <div class="pa-meta-row"><span class="pa-meta-key">Max File Size</span><span class="pa-meta-val">{{ storage.max_file_bytes|format_bytes }}</span></div>
+                <div class="pa-meta-row"><span class="pa-meta-key">Per-User Upload Quota</span><span class="pa-meta-val">{{ storage.user_quota_bytes|format_bytes }}</span></div>
+                <div class="pa-meta-row">
+                    <span class="pa-meta-key">Allowed Extensions</span>
+                    <span class="pa-meta-val">
+                        {% for ext in storage.allowed_extensions %}<span class="pa-badge neutral ms-1">{{ ext }}</span>{% empty %}—{% endfor %}
+                    </span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Detailed Usage Counts -->
+    <div class="pa-card">
+        <div class="pa-card-header">
+            <div>
+                <h3 class="pa-card-title">Account &amp; Workspace Breakdown</h3>
+                <p class="pa-card-sub">Live database record counts</p>
+            </div>
+        </div>
+        <div class="pa-card-body">
+            <div class="pa-meta-list">
+                <div class="pa-meta-row"><span class="pa-meta-key">Staff Accounts</span><span class="pa-meta-val">{{ stats.users_staff }}</span></div>
+                <div class="pa-meta-row"><span class="pa-meta-key">Superuser Accounts</span><span class="pa-meta-val">{{ stats.users_superusers }}</span></div>
+                <div class="pa-meta-row"><span class="pa-meta-key">Subtasks / Checklist Items</span><span class="pa-meta-val">{{ stats.subtasks_total }}</span></div>
+                <div class="pa-meta-row"><span class="pa-meta-key">Discussion Comments</span><span class="pa-meta-val">{{ stats.comments_total }}</span></div>
+                <div class="pa-meta-row"><span class="pa-meta-key">Unread Notifications</span><span class="pa-meta-val">{{ stats.notifications_unread }}</span></div>
+                <div class="pa-meta-row"><span class="pa-meta-key">Active Running Timers</span><span class="pa-meta-val">{{ stats.active_timers }}</span></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Project Templates Overview -->
+<div class="pa-card overflow-hidden">
+    <div class="pa-card-header">
+        <div>
+            <h3 class="pa-card-title">Project Templates ({{ template_items|length }})</h3>
+            <p class="pa-card-sub">Existing reusable templates configured in TaskFlow</p>
+        </div>
+        <span class="pa-badge neutral">Read-Only</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table pa-table">
+            <thead>
+                <tr>
+                    <th>Template Name</th>
+                    <th>Category</th>
+                    <th class="text-center">Suggested Tasks</th>
+                    <th class="text-center">Default Duration</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for tpl in template_items %}
+                    <tr>
+                        <td class="fw-semibold">{{ tpl.name }}</td>
+                        <td><span class="pa-badge info">{{ tpl.category }}</span></td>
+                        <td class="text-center">{{ tpl.task_count }}</td>
+                        <td class="text-center small" style="color: var(--pa-muted);">{{ tpl.duration_days }} days</td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="4" class="text-center py-4 small" style="color: var(--pa-muted);">No project templates found.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

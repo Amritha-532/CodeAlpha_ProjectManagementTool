@@ -1,0 +1,170 @@
+{% extends 'platform_admin/base.html' %}
+{% load taskflow_tags admin_tags %}
+
+{% block breadcrumb %}
+    <a href="{% url 'platform_admin:tasks' %}">Tasks &amp; Analytics</a>
+    <i class="bi bi-chevron-right mx-1" style="font-size: 0.6rem;"></i>
+    <span>Task #{{ task.pk }}</span>
+{% endblock %}
+
+{% block content %}
+<div class="pa-page-header">
+    <div>
+        <a href="{% url 'platform_admin:tasks' %}" class="small d-inline-flex align-items-center gap-1 mb-2" style="color: var(--pa-muted);">
+            <i class="bi bi-arrow-left"></i>Back to Tasks &amp; Analytics
+        </a>
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+            <h2 class="pa-page-heading mb-0">{{ task.title }}</h2>
+            <span class="pa-badge {% if task.status == 'completed' %}success{% elif task.status == 'in_progress' %}indigo{% else %}neutral{% endif %}">{{ task.get_status_display }}</span>
+            <span class="pa-badge {% if task.priority == 'high' %}danger{% elif task.priority == 'medium' %}warning{% else %}info{% endif %}">{{ task.get_priority_display }}</span>
+            {% if task.is_overdue %}<span class="pa-badge danger">Overdue</span>{% endif %}
+        </div>
+        <p class="pa-page-sub">Read-only administrative inspection &middot; Project: {{ task.project.name }}</p>
+    </div>
+</div>
+
+<div class="pa-profile-grid">
+    <!-- Left Metadata -->
+    <div class="d-flex flex-column gap-3">
+        <div class="pa-card">
+            <div class="pa-card-header"><h3 class="pa-card-title">Task Metadata</h3></div>
+            <div class="pa-card-body">
+                <div class="pa-meta-list">
+                    <div class="pa-meta-row">
+                        <span class="pa-meta-key">Project</span>
+                        <a href="{% url 'platform_admin:project_detail' task.project.pk %}" class="pa-meta-val">{{ task.project.name }}</a>
+                    </div>
+                    <div class="pa-meta-row">
+                        <span class="pa-meta-key">Assigned To</span>
+                        <span class="pa-meta-val">
+                            {% if task.assigned_to %}
+                                <a href="{% url 'platform_admin:user_detail' task.assigned_to.pk %}">{{ task.assigned_to|user_display_name }}</a>
+                            {% else %}Unassigned{% endif %}
+                        </span>
+                    </div>
+                    <div class="pa-meta-row">
+                        <span class="pa-meta-key">Created By</span>
+                        <span class="pa-meta-val">{{ task.created_by|user_display_name }}</span>
+                    </div>
+                    <div class="pa-meta-row">
+                        <span class="pa-meta-key">Due Date</span>
+                        <span class="pa-meta-val" style="color: {% if task.is_overdue %}var(--pa-danger){% else %}var(--pa-text){% endif %};">{{ task.due_date|date:"M d, Y" }}</span>
+                    </div>
+                    <div class="pa-meta-row">
+                        <span class="pa-meta-key">Recurrence</span>
+                        <span class="pa-meta-val">{{ task.get_recurrence_display }}</span>
+                    </div>
+                    <div class="pa-meta-row">
+                        <span class="pa-meta-key">Logged Time</span>
+                        <span class="pa-meta-val">{{ task.total_time_display }}</span>
+                    </div>
+                    <div class="pa-meta-row">
+                        <span class="pa-meta-key">Attachments</span>
+                        <span class="pa-meta-val">{{ attachment_count }} file{{ attachment_count|pluralize }} ({{ attachment_bytes|format_bytes }})</span>
+                    </div>
+                    {% if task.completed_at %}
+                        <div class="pa-meta-row">
+                            <span class="pa-meta-key">Completed At</span>
+                            <span class="pa-meta-val">{{ task.completed_at|date:"M d, Y H:i" }}</span>
+                        </div>
+                    {% endif %}
+                </div>
+                <p class="small mt-3 mb-0" style="color: var(--pa-muted);">
+                    <i class="bi bi-lock me-1"></i>Private attachment filenames and paths are intentionally hidden from Platform Admin summaries.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Content -->
+    <div class="d-flex flex-column gap-3 min-w-0">
+        <div class="pa-card">
+            <div class="pa-card-header"><h3 class="pa-card-title">Description</h3></div>
+            <div class="pa-card-body">
+                <div class="small" style="white-space: pre-wrap; color: var(--pa-text);">{{ task.description|default:"No description provided." }}</div>
+            </div>
+        </div>
+
+        <div class="pa-card">
+            <div class="pa-card-header">
+                <h3 class="pa-card-title">Subtasks ({{ task.subtasks_completed }}/{{ task.subtasks_total }})</h3>
+                <span class="small fw-semibold">{{ task.subtask_progress }}%</span>
+            </div>
+            <div class="pa-card-body">
+                <div class="pa-progress mb-3"><div class="pa-progress-bar {% if task.subtask_progress == 100 and task.subtasks_total %}complete{% endif %}" style="width: {{ task.subtask_progress }}%;"></div></div>
+                {% for sub in task.subtasks.all %}
+                    <div class="d-flex align-items-center gap-2 py-1 small">
+                        <i class="bi {% if sub.is_completed %}bi-check-circle-fill{% else %}bi-circle{% endif %}" style="color: {% if sub.is_completed %}var(--pa-success){% else %}var(--pa-muted){% endif %};"></i>
+                        <span class="{% if sub.is_completed %}text-decoration-line-through{% endif %}" style="{% if sub.is_completed %}color: var(--pa-muted);{% endif %}">{{ sub.title }}</span>
+                    </div>
+                {% empty %}
+                    <div class="small" style="color: var(--pa-muted);">No subtasks on this task.</div>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="pa-card overflow-hidden">
+            <div class="pa-card-header"><h3 class="pa-card-title">Time Entries ({{ task.time_entries.count }})</h3></div>
+            <div class="table-responsive">
+                <table class="table pa-table">
+                    <thead><tr><th>User</th><th>Description</th><th>Duration</th><th>Status</th></tr></thead>
+                    <tbody>
+                        {% for entry in task.time_entries.all %}
+                            <tr>
+                                <td class="small fw-medium">{{ entry.user|user_display_name }}</td>
+                                <td class="small" style="color: var(--pa-muted);">{{ entry.description|default:"Work session" }}</td>
+                                <td class="small fw-semibold">{{ entry.duration_display }}</td>
+                                <td><span class="pa-badge {% if entry.is_running %}warning{% else %}success{% endif %}">{% if entry.is_running %}Running{% else %}Saved{% endif %}</span></td>
+                            </tr>
+                        {% empty %}
+                            <tr><td colspan="4" class="text-center py-4 small" style="color: var(--pa-muted);">No time entries logged.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="pa-card">
+            <div class="pa-card-header"><h3 class="pa-card-title">Discussion Preview ({{ comment_total }})</h3></div>
+            <div class="pa-card-body py-2">
+                {% for comment in comments %}
+                    <div class="pa-timeline-item">
+                        <span class="pa-avatar" style="width: 30px; height: 30px; font-size: 0.68rem; background-color: {{ comment.user|user_avatar_color }};">{{ comment.user|user_initials }}</span>
+                        <div class="min-w-0 flex-grow-1">
+                            <div class="d-flex justify-content-between gap-2 small mb-1">
+                                <strong>{{ comment.user|user_display_name }}</strong>
+                                <span class="pa-timeline-time">{{ comment.created_at|timesince }} ago</span>
+                            </div>
+                            <div class="pa-timeline-desc">{{ comment.content }}</div>
+                        </div>
+                    </div>
+                {% empty %}
+                    <div class="text-center py-4 small" style="color: var(--pa-muted);">No discussion comments on this task.</div>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="pa-card">
+            <div class="pa-card-header"><h3 class="pa-card-title">Task Activity</h3></div>
+            <div class="pa-card-body py-2">
+                {% for act in activities %}
+                    {% with meta=act.action|admin_action_meta %}
+                        <div class="pa-timeline-item">
+                            <span class="pa-timeline-dot {{ meta.tone }}"><i class="bi {{ meta.icon }}"></i></span>
+                            <div class="min-w-0 flex-grow-1">
+                                <div class="d-flex justify-content-between gap-2 mb-1">
+                                    <span class="pa-badge {{ meta.tone }}">{{ act.action|admin_action_label }}</span>
+                                    <span class="pa-timeline-time">{{ act.created_at|timesince }} ago</span>
+                                </div>
+                                <div class="pa-timeline-desc">{{ act.description }}</div>
+                            </div>
+                        </div>
+                    {% endwith %}
+                {% empty %}
+                    <div class="text-center py-4 small" style="color: var(--pa-muted);">No activity recorded for this task.</div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

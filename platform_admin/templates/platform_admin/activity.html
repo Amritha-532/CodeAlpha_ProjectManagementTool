@@ -1,0 +1,217 @@
+{% extends 'platform_admin/base.html' %}
+{% load taskflow_tags admin_tags %}
+
+{% block breadcrumb %}Activity Logs{% endblock %}
+
+{% block topbar_search %}
+    <form method="get" action="{% url 'platform_admin:activity' %}" class="pa-search d-none d-md-block">
+        <i class="bi bi-search"></i>
+        <input type="search" name="q" value="{{ filters.q }}"
+               class="form-control" placeholder="Search logs..." aria-label="Search activity logs">
+    </form>
+{% endblock %}
+
+{% block content %}
+<div class="pa-page-header">
+    <div>
+        <h2 class="pa-page-heading">Activity Logs</h2>
+        <p class="pa-page-sub">Immutable platform audit history clearly separating superuser admin actions from regular workspace activity.</p>
+    </div>
+    <div class="pa-actions">
+        <a href="{% url 'platform_admin:activity_export' %}?{% admin_qs page=None %}" class="btn-pa-primary">
+            <i class="bi bi-filetype-csv"></i>Export CSV
+        </a>
+    </div>
+</div>
+
+<!-- 3 Summary KPIs -->
+<div class="pa-kpi-grid pa-kpi-grid--3">
+    <div class="pa-kpi-card">
+        <div class="pa-kpi-top">
+            <span class="pa-kpi-label">Total Events</span>
+            <span class="pa-kpi-icon neutral"><i class="bi bi-journal-text"></i></span>
+        </div>
+        <div class="pa-kpi-value">{{ summary.total }}</div>
+        <div class="pa-kpi-meta"><span>Recorded ActivityLog entries</span></div>
+    </div>
+
+    <div class="pa-kpi-card">
+        <div class="pa-kpi-top">
+            <span class="pa-kpi-label">Admin Actions</span>
+            <span class="pa-kpi-icon indigo"><i class="bi bi-shield-check"></i></span>
+        </div>
+        <div class="pa-kpi-value">{{ summary.admin }}</div>
+        <div class="pa-kpi-meta"><span class="pa-badge indigo">Audit</span><span>Platform Admin actions</span></div>
+    </div>
+
+    <div class="pa-kpi-card">
+        <div class="pa-kpi-top">
+            <span class="pa-kpi-label">Platform Activity</span>
+            <span class="pa-kpi-icon info"><i class="bi bi-activity"></i></span>
+        </div>
+        <div class="pa-kpi-value">{{ summary.platform }}</div>
+        <div class="pa-kpi-meta"><span>Regular workspace events</span></div>
+    </div>
+</div>
+
+<!-- Filters -->
+<div class="pa-card mb-4">
+    <div class="pa-card-body">
+        <form method="get" class="pa-filter-grid-multi">
+            <div class="pa-span-2">
+                <label class="form-label small fw-semibold mb-1">Search</label>
+                <div class="pa-filter-search">
+                    <i class="bi bi-search"></i>
+                    <input type="search" name="q" value="{{ filters.q }}" class="form-control"
+                           placeholder="Description, actor, project, or task...">
+                </div>
+            </div>
+
+            <div>
+                <label class="form-label small fw-semibold mb-1">Source</label>
+                <select name="scope" class="form-select">
+                    <option value="all" {% if filters.scope == 'all' %}selected{% endif %}>All Events</option>
+                    <option value="admin" {% if filters.scope == 'admin' %}selected{% endif %}>Admin Actions Only</option>
+                    <option value="platform" {% if filters.scope == 'platform' %}selected{% endif %}>Platform Activity Only</option>
+                </select>
+            </div>
+
+            <div>
+                <label class="form-label small fw-semibold mb-1">Action Type</label>
+                <select name="action" class="form-select">
+                    <option value="">All Actions</option>
+                    {% for code, label in action_choices %}
+                        <option value="{{ code }}" {% if filters.action == code %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div>
+                <label class="form-label small fw-semibold mb-1">Actor</label>
+                <select name="user" class="form-select">
+                    <option value="">Anyone</option>
+                    {% for actor in actors %}
+                        <option value="{{ actor.pk }}" {% if filters.user == actor.pk|stringformat:"s" %}selected{% endif %}>{{ actor|user_display_name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div>
+                <label class="form-label small fw-semibold mb-1">From Date</label>
+                <input type="date" name="date_from" value="{{ filters.date_range.date_from }}" class="form-control">
+            </div>
+
+            <div>
+                <label class="form-label small fw-semibold mb-1">To Date</label>
+                <input type="date" name="date_to" value="{{ filters.date_range.date_to }}" class="form-control">
+            </div>
+
+            <div>
+                <label class="form-label small fw-semibold mb-1">Sort</label>
+                <select name="sort" class="form-select">
+                    <option value="newest" {% if filters.sort == 'newest' %}selected{% endif %}>Newest First</option>
+                    <option value="oldest" {% if filters.sort == 'oldest' %}selected{% endif %}>Oldest First</option>
+                </select>
+            </div>
+
+            <div class="d-flex gap-2">
+                <button type="submit" class="btn-pa-primary">Apply</button>
+                {% if filters.has_active %}
+                    <a href="{% url 'platform_admin:activity' %}" class="btn-pa-outline">Clear</a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Audit Log Table -->
+<div class="pa-card overflow-hidden">
+    <div class="pa-card-header">
+        <div>
+            <h3 class="pa-card-title">Audit Trail</h3>
+            <p class="pa-card-sub">Showing {{ page_obj.object_list|length }} of {{ filtered_count }} event{{ filtered_count|pluralize }} &middot; Highlighted rows denote Platform Admin actions</p>
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table pa-table">
+            <thead>
+                <tr>
+                    <th>Timestamp</th>
+                    <th>Actor</th>
+                    <th>Action</th>
+                    <th>Affected Record</th>
+                    <th>Description</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for act in page_obj %}
+                    {% with meta=act.action|admin_action_meta %}
+                        <tr class="{% if 'admin_' in act.action %}pa-row-admin{% endif %}">
+                            <td class="text-nowrap small" style="color: var(--pa-muted);">
+                                <div class="fw-medium" style="color: var(--pa-text);">{{ act.created_at|date:"M d, Y" }}</div>
+                                <div style="font-size: 0.72rem;">{{ act.created_at|date:"H:i:s" }}</div>
+                            </td>
+                            <td class="small text-nowrap">
+                                {% if act.user %}
+                                    <a href="{% url 'platform_admin:user_detail' act.user.pk %}" class="d-inline-flex align-items-center gap-2" style="color: var(--pa-text);">
+                                        <span class="pa-avatar" style="width: 26px; height: 26px; font-size: 0.62rem; background-color: {{ act.user|user_avatar_color }};">
+                                            {{ act.user|user_initials }}
+                                        </span>
+                                        <span class="fw-medium">{{ act.user|user_display_name }}</span>
+                                    </a>
+                                {% else %}
+                                    <span style="color: var(--pa-muted);">System</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-nowrap">
+                                <span class="pa-badge {{ meta.tone }}">
+                                    <i class="bi {{ meta.icon }}"></i>{{ act.action|admin_action_label }}
+                                </span>
+                            </td>
+                            <td class="small text-nowrap">
+                                {% if act.task %}
+                                    <a href="{% url 'platform_admin:task_detail' act.task.pk %}" class="fw-medium">{{ act.task.title }}</a>
+                                {% elif act.project %}
+                                    <a href="{% url 'platform_admin:project_detail' act.project.pk %}" class="fw-medium">{{ act.project.name }}</a>
+                                {% else %}
+                                    <span style="color: var(--pa-muted);">—</span>
+                                {% endif %}
+                            </td>
+                            <td class="small" style="min-width: 240px;">{{ act.description }}</td>
+                        </tr>
+                    {% endwith %}
+                {% empty %}
+                    <tr>
+                        <td colspan="5" class="text-center py-5" style="color: var(--pa-muted);">
+                            <i class="bi bi-journal-x fs-2 d-block mb-2 opacity-50"></i>
+                            <div class="fw-semibold mb-1">No activity logs found</div>
+                            <div class="small">Try expanding your date range or clearing active filters.</div>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% if page_obj.has_other_pages %}
+        <div class="pa-pagination">
+            <div class="small" style="color: var(--pa-muted);">
+                Page <strong>{{ page_obj.number }}</strong> of <strong>{{ page_obj.paginator.num_pages }}</strong>
+                &middot; {{ filtered_count }} event{{ filtered_count|pluralize }}
+            </div>
+            <nav aria-label="Activity log pagination">
+                <ul class="pagination pagination-sm mb-0">
+                    {% if page_obj.has_previous %}
+                        <li class="page-item"><a class="page-link" href="?{% admin_qs page=page_obj.previous_page_number %}">Previous</a></li>
+                    {% endif %}
+                    <li class="page-item active"><span class="page-link">{{ page_obj.number }}</span></li>
+                    {% if page_obj.has_next %}
+                        <li class="page-item"><a class="page-link" href="?{% admin_qs page=page_obj.next_page_number %}">Next</a></li>
+                    {% endif %}
+                </ul>
+            </nav>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}
