@@ -7,6 +7,7 @@ secure file attachments, My Tasks, Calendar, and Gantt Timeline.
 import calendar
 import json
 from datetime import date, timedelta
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
@@ -772,6 +773,10 @@ def attachment_upload_view(request, task_pk):
     form = TaskAttachmentForm(request.POST, request.FILES)
     if form.is_valid():
         uploaded_file = form.cleaned_data['file']
+        used = sum(a.file_size or 0 for a in request.user.uploaded_attachments.all())
+        if used + uploaded_file.size > settings.USER_UPLOAD_QUOTA_BYTES:
+            messages.error(request, 'You have reached your 50 MB upload limit.')
+            return redirect('tasks:task_detail', pk=task.pk)
         attachment = form.save(commit=False)
         attachment.task = task
         attachment.uploaded_by = request.user

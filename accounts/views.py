@@ -2,10 +2,13 @@
 Views for user authentication, registration, profile, settings, and team directory.
 """
 
+import hashlib
+
 from django.contrib import messages
 from django.contrib.auth import login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
+from django.core.cache import cache
 from django.db.models import Count, Q
 from django.shortcuts import redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -24,7 +27,13 @@ def login_view(request):
 
     if request.method == 'POST':
         form = LoginForm(request=request, data=request.POST)
+        name = request.POST.get('username', '').strip().lower()
+        key = 'login-fail:' + hashlib.sha256(name.encode()).hexdigest()
+        if cache.get(key, 0) >= 5:
+            messages.error(request, 'Too many failed attempts. Try again in 15 minutes.')
+            return redirect('accounts:login')
         if form.is_valid():
+            cache.delete(key)
             user = form.get_user()
             login(request, user)
             if not form.cleaned_data.get('remember_me'):
@@ -43,6 +52,7 @@ def login_view(request):
             ):
                 return redirect(next_url)
             return redirect('projects:dashboard')
+        cache.set(key, cache.get(key, 0) + 1, 15 * 60)
     else:
         form = LoginForm(request=request)
 

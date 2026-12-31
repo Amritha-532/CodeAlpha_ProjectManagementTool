@@ -56,7 +56,7 @@
                             <div class="form-text small">You are automatically assigned as the project owner.</div>
                         {% else %}
                             <div class="p-3 rounded border bg-light small text-muted">
-                                No other registered users yet. You can add members later from the project's Members tab once teammates register.
+                                No past teammates yet. Add people by email from the project's Members tab.
                             </div>
                         {% endif %}
                         {% for error in form.members.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}

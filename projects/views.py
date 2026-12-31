@@ -570,7 +570,7 @@ def project_add_member_view(request, pk):
         )
         messages.success(request, f'{member_name} added as {role_label}.')
     else:
-        messages.error(request, 'Please select a valid user to add.')
+        messages.error(request, ' '.join(e for errs in form.errors.values() for e in errs))
 
     return redirect(f"{reverse('projects:project_detail', args=[project.pk])}?tab=members")
 

@@ -3,8 +3,21 @@
 from django import forms
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
+from django.db import models
 from django.utils import timezone
 from .models import Project, ProjectMembership
+from .utils import get_accessible_projects
+
+
+def known_users(user):
+    """Only people who already share a project with this user."""
+    if not user:
+        return User.objects.none()
+    shared = get_accessible_projects(user)
+    ids = User.objects.filter(
+        models.Q(owned_projects__in=shared) | models.Q(member_projects__in=shared)
+    ).values('id')
+    return User.objects.filter(id__in=ids, is_active=True)
 
 
 class ProjectForm(forms.ModelForm):
@@ -38,7 +51,7 @@ class ProjectForm(forms.ModelForm):
         self.user = user
         self.allow_members = allow_members
         super().__init__(*args, **kwargs)
-        qs = User.objects.filter(is_active=True).select_related('profile').order_by('first_name', 'username')
+        qs = known_users(user).select_related('profile').order_by('first_name', 'username')
         owner_id = self.instance.owner_id if self.instance and self.instance.pk else (user.id if user else None)
         if owner_id:
             qs = qs.exclude(id=owner_id)
@@ -67,11 +80,9 @@ class ProjectForm(forms.ModelForm):
 
 
 class AddMemberForm(forms.Form):
-    user = forms.ModelChoiceField(
-        queryset=User.objects.none(),
-        label='Add Team Member',
-        widget=forms.Select(attrs={'class': 'form-select'}),
-        empty_label='Select a registered user...',
+    user = forms.EmailField(
+        label="Member's email address",
+        widget=forms.EmailInput(attrs={'class': 'form-control', 'placeholder': 'name@example.com'}),
     )
     role = forms.ChoiceField(
         choices=[
@@ -89,13 +100,16 @@ class AddMemberForm(forms.Form):
 
     def __init__(self, *args, project=None, **kwargs):
         super().__init__(*args, **kwargs)
-        if project:
-            existing_ids = list(project.members.values_list('id', flat=True)) + [project.owner_id]
-            self.fields['user'].queryset = (
-                User.objects.filter(is_active=True)
-                .exclude(id__in=existing_ids)
-                .order_by('first_name', 'username')
-            )
+        self.project = project
+
+    def clean_user(self):
+        email = self.cleaned_data['user']
+        member = User.objects.filter(email__iexact=email, is_active=True).first()
+        if not member:
+            raise ValidationError('No account uses that email address.')
+        if member.id == self.project.owner_id or self.project.members.filter(id=member.id).exists():
+            raise ValidationError('That person is already in this project.')
+        return member
 
 
 class TemplateCustomizeForm(forms.Form):
@@ -126,7 +140,7 @@ class TemplateCustomizeForm(forms.Form):
 
     def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
-        qs = User.objects.filter(is_active=True).select_related('profile').order_by('first_name', 'username')
+        qs = known_users(user).select_related('profile').order_by('first_name', 'username')
         if user:
             qs = qs.exclude(id=user.id)
         self.fields['members'].queryset = qs

@@ -113,6 +113,7 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 # Private uploaded files (NOT served publicly; downloaded via permission-checked views)
 MEDIA_ROOT = BASE_DIR / 'private_media'
 TASK_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024  # 10 MB
+USER_UPLOAD_QUOTA_BYTES = 50 * 1024 * 1024  # 50 MB per user
 TASK_ATTACHMENT_ALLOWED_EXTENSIONS = {'.pdf', '.docx', '.xlsx', '.png', '.jpg', '.jpeg'}
 
 # Authentication redirects
@@ -122,6 +123,8 @@ LOGOUT_REDIRECT_URL = 'accounts:login'
 
 # Session security
 SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_HTTPONLY = False  # Needed if reading CSRF token via JS cookies; header/meta also supported
 SESSION_EXPIRE_AT_BROWSER_CLOSE = False
 SESSION_COOKIE_AGE = 60 * 60 * 24 * 14  # 14 days when "Remember me" is enabled
@@ -142,3 +145,17 @@ MAILERS = {
     },
 }
 DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'noreply@taskflow.local')
+
+# Send real email only when an account is set in .env
+if os.getenv('EMAIL_HOST_USER'):
+    MAILERS['default'] = {
+        'BACKEND': 'django.core.mail.backends.smtp.EmailBackend',
+        'OPTIONS': {
+            'host': 'smtp.gmail.com',
+            'port': 587,
+            'use_tls': True,
+            'username': os.getenv('EMAIL_HOST_USER'),
+            'password': os.getenv('EMAIL_HOST_PASSWORD'),
+        },
+    }
+    DEFAULT_FROM_EMAIL = os.getenv('EMAIL_HOST_USER')

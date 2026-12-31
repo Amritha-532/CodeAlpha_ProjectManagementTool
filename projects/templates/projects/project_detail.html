@@ -388,11 +388,10 @@
                         <h5 class="fw-bold mb-0 fs-6">Add Member</h5>
                     </div>
                     <div class="tf-card-body">
-                        {% if add_member_form.fields.user.queryset.exists %}
-                            <form method="post" action="{% url 'projects:project_add_member' project.pk %}">
+                                                    <form method="post" action="{% url 'projects:project_add_member' project.pk %}">
                                 {% csrf_token %}
                                 <div class="mb-3">
-                                    <label class="form-label" for="{{ add_member_form.user.id_for_label }}">Select User</label>
+                                    <label class="form-label" for="{{ add_member_form.user.id_for_label }}">Member's email</label>
                                     {{ add_member_form.user }}
                                 </div>
                                 <div class="mb-3">
@@ -403,9 +402,6 @@
                                     <i class="bi bi-person-plus me-1"></i>Add to Project
                                 </button>
                             </form>
-                        {% else %}
-                            <p class="text-muted small mb-0">All registered users are already part of this project.</p>
-                        {% endif %}
                     </div>
                 </div>
             </div>

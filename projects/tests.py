@@ -68,10 +68,12 @@ class ProjectsAndDashboardTests(TestCase):
         self.assertEqual(self.client.post(reverse('projects:project_delete', args=[self.project.pk])).status_code, 403)
 
     def test_owner_can_add_and_remove_members(self):
+        self.outsider.email = 'outsider@test.local'
+        self.outsider.save()
         self.client.force_login(self.owner)
         add_res = self.client.post(
             reverse('projects:project_add_member', args=[self.project.pk]),
-            {'user': self.outsider.pk},
+            {'user': 'outsider@test.local'},
         )
         self.assertEqual(add_res.status_code, 302)
         self.assertTrue(self.project.members.filter(pk=self.outsider.pk).exists())
